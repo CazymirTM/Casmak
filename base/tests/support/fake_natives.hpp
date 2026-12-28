@@ -3,6 +3,7 @@
 
 #include "ol/native.hpp"
 
+#include <map>
 #include <set>
 #include <vector>
 
@@ -36,6 +37,8 @@ void entityPosition(NativeContext *context);
 
 /* The game's textures. A test sets which ones are loaded. */
 extern std::set<uint64_t> loadedTextures;
+extern std::map<uint64_t, const detail::GameTexture *> textures; /* those that can be read */
+extern std::set<uint64_t> missingTextures;
 extern int32_t textureRequests;
 extern int32_t textureReleases;
 

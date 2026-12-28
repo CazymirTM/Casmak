@@ -9,7 +9,7 @@ namespace ol {
  * answers in its next frame. Each field is written by one side only.
  */
 struct ApiBox {
-    enum class Call : uint32_t { None, Menu, Open, Close, Button, Page, Set, Press, Teleport };
+    enum class Call : uint32_t { None, Menu, Open, Close, Button, Page, Set, Press, Teleport, Picture };
     enum class Value : uint32_t { None, Switch, Number };
 
     struct Request {
@@ -22,6 +22,7 @@ struct ApiBox {
         Value kind; /* of the value */
         uint32_t hasHeight;
         double value;
+        uint64_t picture;
         float x;
         float y;
         float z;

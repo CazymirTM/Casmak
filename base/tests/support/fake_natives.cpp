@@ -11,6 +11,8 @@ alignas(16) uint8_t playerObject[0x200];
 std::vector<Call> playerHandleCalls;
 std::vector<Call> drawTextureCalls;
 std::set<uint64_t> loadedTextures;
+std::map<uint64_t, const detail::GameTexture *> textures;
+std::set<uint64_t> missingTextures;
 int32_t textureRequests;
 int32_t textureReleases;
 DrawList drawLists[2];
@@ -32,6 +34,8 @@ void reset() {
     playerHandleCalls.clear();
     drawTextureCalls.clear();
     loadedTextures.clear();
+    textures.clear();
+    missingTextures.clear();
     textureRequests = 0;
     textureReleases = 0;
     std::memset(drawLists, 0, sizeof drawLists);
@@ -55,8 +59,8 @@ void entityPosition(NativeContext *context) {
     }
 }
 
-int32_t requestTexture(const detail::TextureRequest * /*request*/) {
-    return textureRequests++;
+int32_t requestTexture(const detail::TextureRequest *request) {
+    return missingTextures.contains(request->texture) ? -1 : textureRequests++;
 }
 
 void releaseTexture(int32_t /*request*/) {
@@ -70,7 +74,9 @@ void textureLoaded(NativeContext *context) {
 void drawTexture(NativeContext *context) {
     drawTextureCalls.push_back(record(*context));
     DrawList &list = drawList();
-    list.drawings[list.count++][0] = context->args[1].u;
+    const auto texture = textures.find(context->args[1].u);
+    list.drawings[list.count++][0] =
+        texture != textures.end() ? reinterpret_cast<uint64_t>(texture->second) : context->args[1].u;
 }
 
 DrawList &drawList() {

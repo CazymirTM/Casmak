@@ -13,7 +13,7 @@ HttpAnswer tellPath(const HttpRequest &request) {
     if (request.path == "/stream") {
         return {.isStream = true};
     }
-    return {.json = std::string(request.method) + " " + std::string(request.path)};
+    return {.body = std::string(request.method) + " " + std::string(request.path)};
 }
 
 bool has(const std::string &text, const std::string &part) {
@@ -135,7 +135,7 @@ TEST(leavesRoomForRequestsBesideTheStreams) {
 }
 
 TEST(readsTheBodyOfARequest) {
-    HttpServer server(0, [](const HttpRequest &request) { return HttpAnswer{.json = request.body}; });
+    HttpServer server(0, [](const HttpRequest &request) { return HttpAnswer{.body = request.body}; });
     HttpClient client(server.port());
     client.send("POST /a HTTP/1.1\r\ncontent-LENGTH: 5\r\n\r\nab");
     CHECK(client.received(server).empty());
@@ -159,9 +159,20 @@ TEST(answersLater) {
     client.get("/a");
     CHECK(client.received(server).empty());
     CHECK(!client.isOver());
-    server.answerLater(ticket + 1, {.json = "wrong"});
-    server.answerLater(ticket, {.json = "right"});
+    server.answerLater(ticket + 1, {.body = "wrong"});
+    server.answerLater(ticket, {.body = "right"});
     CHECK(client.received(server).ends_with("\r\n\r\nright"));
+}
+
+TEST(sendsALongAnswerInParts) {
+    const std::string much(2'000'000, 'a');
+    HttpServer server(0, [&](const HttpRequest & /*request*/) { return HttpAnswer{.body = much}; });
+    HttpClient client(server.port());
+    client.get("/a");
+    for (int32_t i = 0; i < 50 && !client.isOver(); i++) {
+        client.received(server);
+    }
+    CHECK(client.received(server).ends_with("\r\n\r\n" + much));
 }
 
 TEST(letsWebPagesFromAnywhereIn) {

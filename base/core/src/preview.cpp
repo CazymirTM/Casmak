@@ -31,22 +31,25 @@ DrawList &drawListOf(AddressId frame) {
 /* The textures that the menu asked the game to load. */
 class TextureCache {
   public:
-    /* Keeps the texture loaded for now, asking for it the first time. */
-    void use(uint64_t texture) {
-        Slot *slot = find(texture);
-        if (texture == 0 || slot) {
-            if (slot) {
-                slot->lastUsed = frameNumber();
-            }
-            return;
+    /* Keeps the texture loaded for now, asking for it the first time. Returns false when the game does not have it. */
+    bool use(uint64_t texture) {
+        if (texture == 0) {
+            return false;
         }
-        if (Slot *free = find(0)) {
-            const TextureRequest list = {.count = 1, .stride = sizeof texture, .texture = texture};
-            const int32_t request = addresses::textureRequest.function<int32_t(const TextureRequest *)>()(&list);
-            if (request >= 0) {
-                *free = {.texture = texture, .request = request, .lastUsed = frameNumber()};
-            }
+        if (Slot *slot = find(texture)) {
+            slot->lastUsed = frameNumber();
+            return true;
         }
+        Slot *const free = find(0);
+        if (!free) {
+            return true; /* later */
+        }
+        const TextureRequest list = {.count = 1, .stride = sizeof texture, .texture = texture};
+        const int32_t request = addresses::textureRequest.function<int32_t(const TextureRequest *)>()(&list);
+        if (request >= 0) {
+            *free = {.texture = texture, .request = request, .lastUsed = frameNumber()};
+        }
+        return request >= 0;
     }
 
     [[nodiscard]] bool isLoaded(uint64_t texture) {
@@ -102,18 +105,21 @@ Texture pictureAt(const Page &page, int32_t index) {
     return page.picture(page.items[index]);
 }
 
-void draw(const Texture &texture, const Box &place) {
+/* What it added to the game's list, or nullptr. */
+const Drawing *draw(const Texture &texture, const Box &place, int32_t opacity) {
     const float width = texture.square ? place.height : place.width;
     const DrawList &list = drawListOf(addresses::frameIndex);
     const uint32_t before = list.count;
     /* The dictionary and the only texture in it have the same name. */
     natives::drawTexture.call(texture.name, texture.name, (place.x + (place.width * 0.5F)) / stageWidth,
                               (place.y + (place.height * 0.5F)) / stageHeight, width / stageWidth,
-                              place.height / stageHeight, 0.0F, 255, 255, 255, 255, 0.0F, 0.0F, 1.0F, 1.0F);
-    if (before < DrawList::capacity && list.count == before + 1) {
-        lastDrawing = list.drawings[before];
-        drawn = true;
-    }
+                              place.height / stageHeight, 0.0F, 255, 255, 255, opacity, 0.0F, 0.0F, 1.0F, 1.0F);
+    return before < DrawList::capacity && list.count == before + 1 ? &list.drawings[before] : nullptr;
+}
+
+bool canDraw() {
+    return areKnown(needs<addresses::textureRequest, addresses::textureRelease, natives::textureLoaded,
+                          natives::drawTexture, addresses::drawLists, addresses::frameIndex, addresses::frameDrawn>);
 }
 
 } // namespace
@@ -127,6 +133,21 @@ void resetPreview() {
 
 bool isPreviewVisible() {
     return wanted.name != 0;
+}
+
+PictureState loadPicture(uint64_t name) {
+    if (!canDraw() || !cache.use(name)) {
+        return PictureState::Missing;
+    }
+    return cache.isLoaded(name) ? PictureState::Loaded : PictureState::Loading;
+}
+
+/* The game looks it up to draw it, and the first number of what it adds to its list is the texture. */
+uintptr_t textureOf(uint64_t name) {
+    constexpr Box place = {.x = 0.0F, .y = 0.0F, .width = 1.0F, .height = 1.0F};
+    constexpr int32_t invisible = 0;
+    const Drawing *const drawing = draw({.name = name}, place, invisible);
+    return drawing ? drawing->data[0] : 0;
 }
 
 bool lastPreviewDrawing(Drawing &out) {
@@ -153,8 +174,7 @@ void restorePreview(const Drawing &drawing) {
 }
 
 void updatePreview(const Navigation &navigation, const Theme &theme) {
-    if (!areKnown(needs<addresses::textureRequest, addresses::textureRelease, natives::textureLoaded,
-                        natives::drawTexture, addresses::drawLists, addresses::frameIndex, addresses::frameDrawn>)) {
+    if (!canDraw()) {
         return;
     }
     const Navigation::Level &level = navigation.top();
@@ -173,7 +193,12 @@ void updatePreview(const Navigation &navigation, const Theme &theme) {
     cache.releaseUnused();
     drawn = drawn && shown.name != 0;
     if (shown.name != 0) {
-        draw(shown, Card(theme, Panel(theme, navigation.visibleRows())).picture);
+        constexpr int32_t opaque = 255;
+        const Box place = Card(theme, Panel(theme, navigation.visibleRows())).picture;
+        if (const Drawing *const drawing = draw(shown, place, opaque)) {
+            lastDrawing = *drawing;
+            drawn = true;
+        }
     }
 }
 

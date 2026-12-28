@@ -28,6 +28,8 @@ bool hasToWait() {
 /* It never waits, and a lost connection is an error instead of a signal, which would end the loader. */
 bool prepare(const Socket &socket) {
     const int on = 1;
+    const int roomToSend = 0x40000; /* so that a picture needs only a few polls; less is fine too */
+    setsockopt(socket.file(), SOL_SOCKET, SO_SNDBUF, &roomToSend, sizeof roomToSend);
     return fcntl(socket.file(), F_SETFL, O_NONBLOCK) == 0 &&
            setsockopt(socket.file(), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on) == 0;
 }
@@ -140,7 +142,7 @@ void HttpServer::handle(Connection &connection) {
     auto request =
         length <= longestRequest ? parseRequest(std::string_view(connection.in).substr(0, length)) : std::nullopt;
     if (!request) {
-        answer(connection, {.status = 400, .json = R"({"ok":false,"error":"bad_request","message":"No request."})"});
+        answer(connection, {.status = 400, .body = R"({"ok":false,"error":"bad_request","message":"No request."})"});
         return;
     }
     request->ticket = connection.ticket;
@@ -153,7 +155,7 @@ void HttpServer::handle(Connection &connection) {
 void HttpServer::answer(Connection &connection, const HttpAnswer &answer) const {
     const bool isTooMuch = answer.isStream && streams() >= mostStreams;
     connection.out = writeAnswer(isTooMuch ? HttpAnswer{.status = 503,
-                                                        .json = R"({"ok":false,"error":"busy",)"
+                                                        .body = R"({"ok":false,"error":"busy",)"
                                                                 R"("message":"Too many listen."})"}
                                            : answer);
     connection.deadline = Clock::now() + patience_;
@@ -173,7 +175,8 @@ void HttpServer::send(Connection &connection) const {
     while (!connection.out.empty()) {
         const ssize_t size = ::send(connection.socket.file(), connection.out.data(), connection.out.size(), 0);
         if (size < 0) {
-            if (!hasToWait() || connection.out.size() > mostWaiting) {
+            const bool isBehind = connection.state == State::Streaming && connection.out.size() > mostWaiting;
+            if (!hasToWait() || isBehind) {
                 connection.state = State::Closed;
             }
             return;

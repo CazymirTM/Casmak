@@ -5,10 +5,14 @@
 #include "core/keyboard.hpp"
 #include "core/notice.hpp"
 #include "core/page_tree.hpp"
+#include "core/picture_data.hpp"
+#include "core/preview.hpp"
 #include "core/search.hpp"
 #include "core/shared.hpp"
+#include "core/texture_abi.hpp"
 #include "ol/feature.hpp"
 #include "ol/game.hpp"
+#include "ol/memory.hpp"
 #include "ol/player.hpp"
 #include "ol/theme.hpp"
 
@@ -67,6 +71,7 @@ constexpr Refusal pageGone = {404, "page_gone", "This page is not there any more
 constexpr Refusal rowGone = {404, "row_gone", "This row is not there any more."};
 constexpr Refusal notInGame = {409, "not_in_game", "The player is not in the game now."};
 constexpr Refusal notAvailable = {409, "not_available", "This does not work in this version of the game."};
+constexpr Refusal pictureGone = {404, "picture_gone", "The game does not have this picture."};
 constexpr Refusal menuClosed = {409, "not_now", "The menu is closed."};
 constexpr Refusal buttonUnused = {409, "not_now", "The menu does not use this button now."};
 constexpr Refusal typing = {409, "not_now", "The player is typing on the TV."};
@@ -146,7 +151,7 @@ Refusal useRow(JsonWriter &json, const Navigation &navigation, const Request &re
         json.field("message", lastMessage.count != messages ? lastMessage.text : "");
         item = findRowById(*found.page, request.row); /* what it did may have changed the page */
         if (item) {
-            json.object("row", [&] { writeRow(json, *item, request.row, request.path); });
+            json.object("row", [&] { writeRow(json, *found.page, *item, request.row, request.path); });
         }
     });
     return {};
@@ -239,6 +244,60 @@ Refusal answer(JsonWriter &json, Navigation &navigation, const Request &request,
     }
 }
 
+void finishRequest(uint32_t status, size_t length) {
+    box().status = status;
+    box().length = static_cast<uint32_t>(length);
+    __atomic_store_n(&box().answered, box().asked, __ATOMIC_RELEASE);
+}
+
+void finishRequest(const Refusal &refusal, TextWriter &out) {
+    if (refusal.status != 0) {
+        out = TextWriter(box().answer);
+        JsonWriter json(out);
+        json.object([&] {
+            json.field("ok", false);
+            json.field("error", refusal.error);
+            json.field("message", refusal.message);
+        });
+    } else if (out.length() == 0) {
+        out.append("{\"ok\":true}");
+    }
+    finishRequest(refusal.status != 0 ? refusal.status : 200, out.length());
+}
+
+/* Returns its size, or 0 when it cannot be sent. */
+size_t copyPicture(uint64_t name) {
+    const auto texture = memory::read<detail::GameTexture>(textureOf(name));
+    const PictureData picture = {
+        .width = texture.width,
+        .height = texture.height,
+        .format = static_cast<PictureData::Format>(texture.format),
+        .tiles = static_cast<PictureData::Tiles>(texture.tiles),
+    };
+    if (!picture.isKnown() || sizeof picture + picture.size() > sizeof box().answer) {
+        return 0;
+    }
+    __builtin_memcpy(box().answer, &picture, sizeof picture);
+    return memory::readBytes(texture.data, box().answer + sizeof picture, picture.size())
+               ? sizeof picture + picture.size()
+               : 0;
+}
+
+/* It takes the game a few frames to load one, in which this does not answer yet. */
+void answerPicture(uint64_t name) {
+    TextWriter out(box().answer);
+    const PictureState state = isInPlay() ? loadPicture(name) : PictureState::Missing;
+    if (state == PictureState::Loading) {
+        return;
+    }
+    const size_t length = state == PictureState::Loaded ? copyPicture(name) : 0;
+    if (length > 0) {
+        finishRequest(200, length);
+    } else {
+        finishRequest(isInPlay() ? pictureGone : notInGame, out);
+    }
+}
+
 void answerRequest(Navigation &navigation, bool canShow) {
     const uint32_t asked = __atomic_load_n(&box().asked, __ATOMIC_ACQUIRE);
     if (asked == box().answered) {
@@ -248,26 +307,17 @@ void answerRequest(Navigation &navigation, bool canShow) {
     if (request.number != asked) {
         return;
     }
+    if (request.call == ApiBox::Call::Picture) {
+        answerPicture(request.picture);
+        return;
+    }
     TextWriter out(box().answer);
     JsonWriter json(out);
     Refusal refusal = answer(json, navigation, request, canShow);
     if (out.isFull()) {
         refusal = {500, "too_long", "This page is too long to send."};
     }
-    if (refusal.status != 0) {
-        out = TextWriter(box().answer);
-        JsonWriter error(out);
-        error.object([&] {
-            error.field("ok", false);
-            error.field("error", refusal.error);
-            error.field("message", refusal.message);
-        });
-    } else if (out.length() == 0) {
-        out.append("{\"ok\":true}");
-    }
-    box().status = refusal.status != 0 ? refusal.status : 200;
-    box().length = static_cast<uint32_t>(out.length());
-    __atomic_store_n(&box().answered, asked, __ATOMIC_RELEASE);
+    finishRequest(refusal, out);
 }
 
 /* --- Events ---------------------------------------------------------------------------------- */

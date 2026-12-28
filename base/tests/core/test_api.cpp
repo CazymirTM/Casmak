@@ -1,14 +1,18 @@
 #include "check.hpp"
+#include "fake_natives.hpp"
 #include "game.hpp"
 #include "menu.hpp"
 
 #include "core/api_box.hpp"
 #include "core/host.hpp"
 #include "core/notice.hpp"
+#include "core/picture_data.hpp"
 #include "core/row_id.hpp"
 #include "core/shared.hpp"
+#include "core/texture_abi.hpp"
 
 #include <string>
+#include <vector>
 
 using namespace ol;
 
@@ -133,7 +137,7 @@ TEST(showsAnyPage) {
     CHECK_EQUAL(inner.text, R"({"path":"inner","title":"Inner Page","rows":[)"
                             R"({"id":"flag","kind":"toggle","label":"Flag","value":true},)"
                             R"({"id":"speed","kind":"number","label":"Speed","value":3,"min":0,"max":10,"step":1,)"
-                            R"("unit":"x"}]})");
+                            R"("decimals":0,"unit":"x"}]})");
     CHECK(ask(request(ApiBox::Call::Page, "pictures")).has(R"({"kind":"section","label":"Cars"})"));
     CHECK(ask(request(ApiBox::Call::Page, "wheel")).has(R"("names":["R3 + D-pad Left")"));
 }
@@ -151,6 +155,52 @@ TEST(keepsTheMessagesOfAPageThatIsOnlyRead) {
     test::onPictures = nullptr;
 }
 
+TEST(namesThePicturesOfARow) {
+    test::start();
+    const Answer page = ask(request(ApiBox::Call::Page, "pictures"));
+    CHECK(page.has(R"({"id":"car_a","kind":"info","label":"Car A","picture":"0xa1",)"));
+    CHECK(!page.has(R"("label":"No car","picture")"));
+}
+
+TEST(sendsAPictureOnceItIsLoaded) {
+    constexpr uint64_t name = 0xA1;
+    static const std::vector<uint8_t> data(0x1000, 7);
+    static const detail::GameTexture texture = {.data = reinterpret_cast<uint64_t>(data.data()),
+                                                .width = 64,
+                                                .height = 32,
+                                                .depth = 1,
+                                                .format = 98,
+                                                .tiles = 5};
+    test::start();
+    fake::textures[name] = &texture;
+    box().request = {.number = 1, .call = ApiBox::Call::Picture, .picture = name};
+    box().asked = 1;
+    test::frames(3);
+    CHECK_EQUAL(uint32_t{box().answered}, 0U);
+    fake::loadedTextures.insert(name);
+    test::frame();
+    CHECK_EQUAL(uint32_t{box().answered}, 1U);
+    CHECK_EQUAL(box().status, 200U);
+    CHECK_EQUAL(box().length, sizeof(PictureData) + data.size());
+    const auto &picture = *reinterpret_cast<const PictureData *>(box().answer);
+    CHECK_EQUAL(picture.width, 64U);
+    CHECK(picture.format == PictureData::Format::Bc7);
+    CHECK_EQUAL(box().answer[box().length - 1], 7);
+    CHECK_EQUAL(fake::drawTextureCalls.back().args[10].i, 0); /* the player does not see it */
+    test::frames(10);
+    CHECK_EQUAL(fake::textureReleases, 1);
+}
+
+TEST(refusesAPictureThatTheGameDoesNotHave) {
+    test::start();
+    fake::missingTextures.insert(0xA1);
+    ApiBox::Request picture = request(ApiBox::Call::Picture);
+    picture.picture = 0xA1;
+    const Answer answer = ask(picture);
+    CHECK_EQUAL(answer.status, 404U);
+    CHECK(answer.has("picture_gone"));
+}
+
 TEST(refusesAPageThatIsNotThere) {
     test::start();
     for (const char *path : {"other", "inner/flag", "inner/other", "/inner", "inner//flag"}) {
@@ -165,7 +215,7 @@ TEST(setsAValue) {
     const Answer answer = set("inner", "speed", 7);
     CHECK_EQUAL(test::speed, 7);
     CHECK_EQUAL(answer.text, R"({"ok":true,"message":"","row":{"id":"speed","kind":"number","label":"Speed",)"
-                             R"("value":7,"min":0,"max":10,"step":1,"unit":"x"}})");
+                             R"("value":7,"min":0,"max":10,"step":1,"decimals":0,"unit":"x"}})");
     set("inner", "speed", 99);
     CHECK_EQUAL(test::speed, 10);
     set("inner", "flag", 0, ApiBox::Value::Switch);

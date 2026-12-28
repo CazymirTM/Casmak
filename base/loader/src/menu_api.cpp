@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 
 #include "ol_build.hpp"
 #include "ol_loader/log.hpp"
+#include "ol_loader/picture.hpp"
 #include "ol_version.hpp"
 
 namespace ol::loader {
@@ -18,7 +20,7 @@ constexpr size_t mostJobs = 8;
 
 HttpAnswer refuse(int32_t status, const std::string &error, const std::string &message) {
     return {.status = status,
-            .json = R"({"ok":false,"error":)" + quoted(error) + R"(,"message":)" + quoted(message) + "}"};
+            .body = R"({"ok":false,"error":)" + quoted(error) + R"(,"message":)" + quoted(message) + "}"};
 }
 
 struct Route {
@@ -32,7 +34,8 @@ constexpr Route routes[] = {
     {"/v1/menu", "GET", Call::Menu},           {"/v1/page", "GET", Call::Page},
     {"/v1/menu/open", "POST", Call::Open},     {"/v1/menu/close", "POST", Call::Close},
     {"/v1/menu/button", "POST", Call::Button}, {"/v1/set", "POST", Call::Set},
-    {"/v1/press", "POST", Call::Press},        {"/v1/teleport", "POST", Call::Teleport},
+    {"/v1/picture", "GET", Call::Picture},     {"/v1/press", "POST", Call::Press},
+    {"/v1/teleport", "POST", Call::Teleport},
 };
 
 /* Reads what a request says into the one for the core. Nothing may be missing or of another kind. */
@@ -63,6 +66,18 @@ class Fields {
     }
 
     [[nodiscard]] bool has(const char *name) const { return fields_.contains(name); }
+
+    /* As it stands in a row, such as "0x1b9c". */
+    bool picture(uint64_t &out) const {
+        char text[24] = {};
+        const std::string_view start = "0x";
+        if (!this->text("name", text) || !std::string_view(text).starts_with(start)) {
+            return false;
+        }
+        const std::string_view digits = std::string_view(text).substr(start.size());
+        const auto [stop, error] = std::from_chars(digits.data(), digits.data() + digits.size(), out, 16);
+        return error == std::errc() && stop == digits.data() + digits.size() && out != 0;
+    }
 
     bool value(ApiBox::Request &out) const {
         const auto found = fields_.find("value");
@@ -95,6 +110,9 @@ std::optional<ApiBox::Request> requestFor(Call call, const Fields &fields) {
         isGood = fields.text("path", request.path, true) && fields.text("row", request.row) &&
                  (call == Call::Press || fields.value(request));
         break;
+    case Call::Picture:
+        isGood = fields.picture(request.picture);
+        break;
     case Call::Teleport:
         request.hasHeight = fields.has("z") ? 1 : 0;
         isGood = fields.place("x", request.x) && fields.place("y", request.y) &&
@@ -113,6 +131,14 @@ std::optional<Fields> fieldsOf(const HttpRequest &request) {
     }
     auto object = parseJsonObject(request.body.empty() ? "{}" : request.body);
     return object ? std::optional(Fields(std::move(*object))) : std::nullopt;
+}
+
+HttpAnswer pictureAnswer(std::string_view bytes) {
+    const auto image = readPicture({reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size()});
+    if (!image) {
+        return refuse(500, "picture_gone", "The picture could not be read.");
+    }
+    return {.body = writePng(*image), .type = "image/png", .staysSame = true};
 }
 
 } // namespace
@@ -161,7 +187,7 @@ void MenuApi::openOrClose() {
 
 std::optional<HttpAnswer> MenuApi::handle(const HttpRequest &request) {
     if (request.method == "OPTIONS") {
-        return HttpAnswer{.json = "{}"}; /* a browser asks whether the page may */
+        return HttpAnswer{.body = "{}"}; /* a browser asks whether the page may */
     }
     const auto *const route = std::ranges::find(routes, request.path, &Route::path);
     if (route == std::end(routes)) {
@@ -187,7 +213,7 @@ std::optional<HttpAnswer> MenuApi::handle(const HttpRequest &request) {
 
 HttpAnswer MenuApi::info() const {
     const bool isInGame = readNumber(offsetof(ApiBox, isInGame)) != 0;
-    return {.json = R"({"api":1,"menu":)" + quoted(version::menuName) + R"(,"version":)" + quoted(version::menu) +
+    return {.body = R"({"api":1,"menu":)" + quoted(version::menuName) + R"(,"version":)" + quoted(version::menu) +
                     R"(,"base":)" + quoted(version::base) + R"(,"build":)" + quoted(version::build) + R"(,"inGame":)" +
                     (isInGame ? "true" : "false") + "}"};
 }
@@ -226,7 +252,9 @@ void MenuApi::takeAnswer() {
     std::string text(length, '\0');
     const std::span bytes(reinterpret_cast<uint8_t *>(text.data()), text.size());
     if (process_.readBytes(box_ + offsetof(ApiBox, answer), bytes)) {
-        finish({.status = static_cast<int32_t>(readNumber(offsetof(ApiBox, status))), .json = std::move(text)});
+        const auto status = static_cast<int32_t>(readNumber(offsetof(ApiBox, status)));
+        const bool isPicture = jobs_.front().request.call == Call::Picture && status == 200;
+        finish(isPicture ? pictureAnswer(text) : HttpAnswer{.status = status, .body = std::move(text)});
     }
 }
 
@@ -237,7 +265,7 @@ void MenuApi::finish(const HttpAnswer &answer) {
     if (ticket != 0) {
         server_->answerLater(ticket, answer);
     } else if (answer.status == 200) {
-        server_->sendEvent("menu", answer.json);
+        server_->sendEvent("menu", answer.body);
     } else {
         wantsMenu_ = true;
     }

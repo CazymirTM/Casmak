@@ -39,6 +39,7 @@ curl -N http://<console>:8114/v1/events
 |---|---|
 | `GET /v1/info` | Version of the API, name and version of the menu, whether the player is in the game |
 | `GET /v1/events` | Live updates |
+| `GET /v1/picture?name=` | The picture of a car or weapon, as a PNG. The name is the `picture` of its row |
 
 ## What the TV shows
 
@@ -59,7 +60,7 @@ curl -N http://<console>:8114/v1/events
   "selected": "god_mode",
   "rows": [
     {"id": "god_mode", "kind": "toggle", "label": "God mode", "about": "Nothing can hurt you", "value": true},
-    {"id": "speed", "kind": "number", "label": "Speed", "value": 3, "min": 0, "max": 10, "step": 1, "unit": "x"},
+    {"id": "speed", "kind": "number", "label": "Speed", "value": 3, "min": 0, "max": 10, "step": 1, "decimals": 0, "unit": "x"},
     {"id": "style", "kind": "choice", "label": "Style", "value": 1, "names": ["Normal", "Fast"]},
     {"id": "health_body", "kind": "page", "label": "Health & body", "path": "self_menu/health_body"}
   ]
@@ -74,6 +75,8 @@ features show up by themselves.
 | `kind` | `section`, `action`, `toggle`, `number`, `choice`, `page` or `info` |
 | `about` | The explanation under the menu, when there is one |
 | `available` | `false` when this version of the game does not have it. Left out otherwise |
+| `decimals` | How many digits to show after the point |
+| `picture` | The name of its picture, such as `"0x1b9c4d02"`. Only on rows that have one |
 | `press` | `true` on a number or choice where Cross does something of its own |
 | `changes` | `true` for a page that is filled when it opens, such as people nearby. Do not keep its rows |
 
@@ -169,6 +172,7 @@ program sends the press again when the user agrees.
 |---|---|---|
 | 400 | `bad_request` | The request cannot be read |
 | 404 | `page_gone`, `row_gone` | The path or row does not exist now |
+| 404 | `picture_gone` | The game does not have this picture |
 | 409 | `not_in_game` | A loading screen, or no save loaded |
 | 409 | `not_now` | The menu is closed or does not use this button |
 | 409 | `not_available` | Not in this version of the game |

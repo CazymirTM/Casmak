@@ -16,6 +16,14 @@ void updatePreview(const Navigation &navigation, const Theme &theme);
 /* Whether the selected item has a picture, which may still be loading. */
 bool isPreviewVisible();
 
+enum class PictureState : uint8_t { Missing, Loading, Loaded };
+
+/* Loads any picture of the game and keeps it for a few frames. Call it again until it is there. */
+PictureState loadPicture(uint64_t name);
+
+/* The game's texture of a picture that is loaded, for this frame. 0 when the game does not tell. */
+uintptr_t textureOf(uint64_t name);
+
 /* An entry in the game's list of what scripts draw. */
 struct Drawing {
     uint64_t data[10];

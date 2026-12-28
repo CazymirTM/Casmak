@@ -74,12 +74,14 @@ void writeLimits(JsonWriter &json, const Item &item) {
         json.field("min", range->min);
         json.field("max", range->max);
         json.field("step", range->step);
+        json.field("decimals", 0);
         json.field("unit", unit);
     } else if (item.kind() == ItemKind::Decimal) {
         const auto &[value, range, unit] = item.decimal();
         json.field("min", range->min, range->decimals);
         json.field("max", range->max, range->decimals);
         json.field("step", range->step, range->decimals);
+        json.field("decimals", range->decimals);
         json.field("unit", unit);
     } else if (item.kind() == ItemKind::Choice) {
         json.list("names", [&] {
@@ -252,12 +254,17 @@ void writeValue(JsonWriter &json, const Item &item) {
     }
 }
 
-void writeRow(JsonWriter &json, const Item &item, const char *id, const char *path) {
+void writeRow(JsonWriter &json, const Page &page, const Item &item, const char *id, const char *path) {
     json.field("id", id);
     json.field("kind", kindOf(item));
     json.field("label", item.label());
     if (item.explanation()) {
         json.field("about", item.explanation());
+    }
+    if (const Texture picture = page.picture ? page.picture(item) : Texture{}; picture.name != 0) {
+        char name[24];
+        TextWriter(name).append(Hex{picture.name}); /* as text, as it is too long for a number in most languages */
+        json.field("picture", static_cast<const char *>(name));
     }
     if (item.isAvailable()) {
         writeValue(json, item);
@@ -307,7 +314,7 @@ void writePage(JsonWriter &json, const Page &page, const char *path) {
                 char id[rowIdCapacity];
                 TextWriter out(id);
                 ids.write(out, item);
-                writeRow(json, item, id, path);
+                writeRow(json, page, item, id, path);
             });
         }
     });

@@ -50,7 +50,7 @@ uint32_t hashOfValue(const Item &item);
 bool writePathOf(TextWriter &out, const Navigation &navigation);
 
 /* The fields that say what a row is and has. */
-void writeRow(JsonWriter &json, const Item &item, const char *id, const char *path);
+void writeRow(JsonWriter &json, const Page &page, const Item &item, const char *id, const char *path);
 void writeValue(JsonWriter &json, const Item &item);
 
 /* The title and the rows. `path` is nullptr for a page that no row leads to. */

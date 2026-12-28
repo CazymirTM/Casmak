@@ -113,6 +113,16 @@ TEST(passesRequestsOnToTheCore) {
     CHECK_EQUAL(core.calls, 7);
 }
 
+TEST(asksForAPictureByItsName) {
+    Core core;
+    CHECK(core.get("/v1/picture?name=0xfedcba9876543210").starts_with("HTTP/1.1 500 ")); /* no picture came */
+    CHECK_EQUAL(core.last.picture, 0xfedcba9876543210U);
+    for (const char *name :
+         {"", "?name=", "?name=0x", "?name=12", "?name=0x12g", "?name=0x0", "?name=0x11112222333344445"}) {
+        CHECK(core.get(std::string("/v1/picture") + name).starts_with("HTTP/1.1 400 "));
+    }
+}
+
 TEST(refusesARequestThatIsNotComplete) {
     Core core;
     const std::string tooLong(300, 'a');

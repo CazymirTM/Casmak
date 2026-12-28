@@ -268,7 +268,8 @@ std::optional<HttpRequest> parseRequest(std::string_view text) {
 /* The page of a trainer may come from anywhere, so every web page may ask and read the answers. */
 std::string writeAnswer(const HttpAnswer &answer) {
     std::string text = "HTTP/1.1 " + std::to_string(answer.status) + " " + nameOf(answer.status) +
-                       "\r\nCache-Control: no-store\r\nConnection: close"
+                       "\r\nCache-Control: " + (answer.staysSame ? "max-age=86400" : "no-store") +
+                       "\r\nConnection: close"
                        "\r\nAccess-Control-Allow-Origin: *"
                        "\r\nAccess-Control-Allow-Headers: content-type"
                        "\r\nAccess-Control-Allow-Methods: GET, POST"
@@ -277,8 +278,8 @@ std::string writeAnswer(const HttpAnswer &answer) {
     if (answer.isStream) {
         return text + "text/event-stream" + std::string(headEnd);
     }
-    return text + "application/json\r\nContent-Length: " + std::to_string(answer.json.size()) + std::string(headEnd) +
-           answer.json;
+    return text + answer.type + "\r\nContent-Length: " + std::to_string(answer.body.size()) + std::string(headEnd) +
+           answer.body;
 }
 
 std::optional<JsonObject> parseJsonObject(std::string_view text) {

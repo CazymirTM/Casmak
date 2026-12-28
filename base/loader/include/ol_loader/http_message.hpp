@@ -20,8 +20,10 @@ struct HttpRequest {
 
 struct HttpAnswer {
     int32_t status = 200;
-    std::string json;
-    bool isStream = false; /* it never ends, and gets what sendEvent sends */
+    std::string body;
+    std::string type = "application/json";
+    bool staysSame = false; /* so the program may keep it and need not ask again */
+    bool isStream = false;  /* it never ends, and gets what sendEvent sends */
 };
 
 /* How long a request is with its body, or nothing while its head is not complete. */
