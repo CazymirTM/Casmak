@@ -4,12 +4,11 @@
 
 An in-game menu for GTA VI story mode on a jailbroken PS5, by CeZeY22.
 
-Casmak is built on [OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu) v0.5.1 (the full menu) by
+Casmak is built on [OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu) v0.6.0 (the full menu) by
 James St-Pierre and its contributors. They made the features of the menu. Casmak adds:
 
 - its own name, banner and blue and white theme
 - a repair for when a frame generation tool takes the menu off the controller
-- loading on a game version that is not listed, when its code is the same as that of a listed one
 - a smooth super run, and repairs of effects such as Ghost Rider that did not end
 - more in `loader.log`, to tell why a menu does not open
 
@@ -21,7 +20,7 @@ James St-Pierre and its contributors. They made the features of the menu. Casmak
 |---|---|
 | Game IDs | `PPSA01547`, `PPSA38500`, `PPSA29660` |
 | Game versions | `01.002.001` (not `PPSA29660`), `01.003.001` and `01.003.002` |
-| Other versions | only when the code is the same; the menu checks this first and changes nothing if it is not |
+| Other versions | only when the game inside is one of these; the menu checks this first and changes nothing if it is not |
 | Tested by us | firmware 14.42, a copy that calls itself `01.003.002`, with FGNG from Kacper's ViceTuner fork |
 
 Story mode only, never online. Back up your save first. Some pages have adult content.
@@ -39,7 +38,8 @@ Do not run it together with OpenLeonidaMenu. Nothing is installed: closing the g
 | R3 + D-pad Right | Open or close the menu |
 | D-pad | Move, or change a value |
 | Cross / Circle | Choose / go back |
-| Triangle | Put the row on the quick wheel, or take it off |
+| Triangle | Put the row in Quick access, on a hotkey, on the quick wheel or at the top of its page |
+| R3 + R1 + your button | Use a hotkey |
 | R3 | Search |
 
 Settings and the log are in `/data/casmak/` on the console. If the menu does not load, open an issue with

@@ -91,8 +91,10 @@ TEST(showsTheBodyThatWasHidden) {
     CHECK(test::choose("Body, look, sound"));
     CHECK(test::choose("Flash invisibility"));
     test::frames(8);
-    while (Visible::args[2].u != 0) {
-        test::frame();
+    for (const uint32_t shown : {1U, 0U}) { /* until it has just been hidden */
+        while (Visible::args[2].u != shown) {
+            test::frame();
+        }
     }
     test::put(
         natives::playerHandle, +[](NativeContext *context) {
