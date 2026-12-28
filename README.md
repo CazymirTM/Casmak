@@ -10,6 +10,7 @@ James St-Pierre and its contributors. They made the features of the menu. Casmak
 - its own name, banner and blue and white theme
 - a repair for when a frame generation tool takes the menu off the controller
 - a smooth super run, and repairs of effects such as Ghost Rider that did not end
+- the whole menu on your phone: a page in any browser, and an Android app with shortcuts for your home screen
 - more in `loader.log`, to tell why a menu does not open
 
 **[Download the latest release](https://github.com/CazymirTM/Casmak/releases/latest)**
@@ -42,6 +43,24 @@ Do not run it together with OpenLeonidaMenu. Nothing is installed: closing the g
 | R3 + R1 + your button | Use a hotkey |
 | R3 | Search |
 
+## On your phone
+
+1. In the menu on the TV, open *Settings Menu* and switch on *Allow external apps*. The console shows an address, such as
+   `http://192.168.1.50:8114`.
+2. Open that address in the browser of a phone, tablet or PC on the same network. It has every page of the menu, a search
+   and a remote for the menu on the TV.
+
+On Android, you can install `CasmakControl.apk` from the [latest release](https://github.com/CazymirTM/Casmak/releases/latest)
+instead. It finds the console by itself and can put any action or switch on your home screen, from its *Shortcuts* tab.
+Android asks you to allow the installation, as the app is not from the Play Store. It needs Android 8 or newer.
+
+On an iPhone, the *Shortcuts* tab of the page tells how to do the same with Apple's Shortcuts app.
+
+Everyone on your network can use the menu while this is on. There is no password, so switch it off on a network that you
+share.
+
+## Files
+
 Settings and the log are in `/data/casmak/` on the console. If the menu does not load, open an issue with
 `/data/casmak/loader.log`, your firmware and your game version. Copy the log before you send the menu again.
 
@@ -53,6 +72,12 @@ This needs clang, make, Python 3 and the [PS5 payload SDK](https://github.com/ps
 ```sh
 make release   # build/release/CasmakMenu-<version>-<commit>.elf
 make test
+```
+
+The Android app needs a JDK (17 or newer) and the Android SDK with `platforms;android-36` and `build-tools`:
+
+```sh
+python3 app/build.py --sdk <Android SDK> --jdk <JDK> --key <keystore> --out build/release/CasmakControl.apk
 ```
 
 SDK v0.50 does not know firmware 14.40 and 14.42, and a menu built with it ends there without a message. Use a newer

@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<!-- The page for phones. The loader serves it at port 8114, so it may not need anything from the internet. It uses the
+     requests in base/docs/HTTP_API.md. The look is that of the menu on the TV: the blue bar for the title, the night
+     sky behind it, and a white edge around what is chosen. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a4bf0">
+<meta name="color-scheme" content="dark">
+<title>Casmak on your phone</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+    --night: #050a1c;   /* the background of the menu's theme */
+    --panel: #0d1738;
+    --blue: #0a4bf0;    /* its bars, from this */
+    --navy: #06184a;    /* to this */
+    --edge: #ffffff;    /* around what is chosen */
+    --line: #6679b8;    /* around what can be used */
+    --rule: #1d2b5c;    /* between rows, only to look at */
+    --text: #ffffff;
+    --soft: #b9c5ea;
+    --small: .5rem;
+    --radius: .5rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+    margin: 0; background: var(--night); color: var(--text);
+    font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+}
+[hidden] { display: none !important; }
+h1, h2, h3, p, ol { margin: 0; }
+a { color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+button, a[href], select, summary, label[for], input[type=checkbox], input[type=range] { cursor: pointer; }
+button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--edge); outline-offset: 2px; }
+h1:focus { outline: none; } /* only a place to read on from after a change of page; it cannot be used */
+.quiet { color: var(--soft); font-size: .9rem; }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+header, main, .top { max-width: 40rem; margin-left: auto; margin-right: auto; }
+.banner { display: block; width: 100%; height: auto; }
+.top { position: sticky; top: 0; z-index: 2; }
+.bar {
+    display: flex; align-items: center; gap: .75rem; min-height: 3.5rem; padding: .35rem 1rem;
+    padding-top: calc(.35rem + env(safe-area-inset-top));
+    background: linear-gradient(90deg, var(--blue), var(--navy)); /* the title bar on the TV */
+}
+.bar h1 { font-size: 1.25rem; font-weight: 700; line-height: 1.2; flex: 1; min-width: 0; }
+.bar .button { background: var(--navy); }
+main { padding: 0 1rem; }
+
+.button {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; min-width: 2.75rem;
+    padding: .4rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+    font-weight: 600; text-decoration: none; text-align: center; touch-action: manipulation;
+}
+.button.main { background: var(--blue); border-color: var(--edge); }
+.button:active { background: var(--edge); color: var(--night); }
+.button:disabled { color: #8d9ac6; border-style: dashed; background: none; }
+@media (hover: hover) {
+    .button:not(:disabled):hover { border-color: var(--edge); }
+    .use:not(:disabled):hover, a.use:hover { background: var(--panel); }
+}
+
+/* --- Rows --- */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { border-bottom: 1px solid var(--rule); }
+.rows > li.heading { border: 0; padding: 1.5rem 0 .35rem; }
+.rows h2 { font-size: .95rem; font-weight: 700; color: var(--soft); }
+.use {
+    display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 3.25rem; padding: .6rem .25rem;
+    border: 0; background: none; text-align: start; text-decoration: none; touch-action: manipulation;
+}
+button.use:active, a.use:active { background: var(--blue); }
+.use:disabled, .off { color: #97a4cf; }
+.words { flex: 1; min-width: 0; }
+.words b { display: block; font-weight: 600; }
+.words span { display: block; }
+.end { flex: none; display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+.picture { flex: none; width: 6rem; height: 4rem; object-fit: contain; }
+.chevron { width: .6rem; height: .6rem; border: solid var(--soft); border-width: 2px 2px 0 0; transform: rotate(45deg); margin-left: .25rem; margin-right: .25rem; }
+.track { width: 3rem; height: 1.75rem; border: 2px solid var(--line); border-radius: 1rem; padding: 2px; }
+.track::after { content: ""; display: block; width: 1.25rem; height: 100%; border-radius: 1rem; background: var(--soft); }
+[aria-checked=true] .track { background: var(--blue); border-color: var(--edge); }
+[aria-checked=true] .track::after { background: var(--edge); margin-inline-start: auto; }
+[aria-checked] .state { min-width: 1.9rem; text-align: end; }
+.setting { padding: .7rem .25rem .85rem; }
+.setting label { font-weight: 600; }
+.setting .tools { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
+.field {
+    min-height: 2.75rem; padding: .4rem .7rem; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--panel); width: 100%; min-width: 0;
+}
+.field:disabled { color: #97a4cf; border-style: dashed; }
+input[type=number].field { width: 7.5rem; text-align: center; }
+input[type=range] { width: 100%; height: 2.75rem; margin: .25rem 0 0; accent-color: #6d93ff; }
+.edit { display: flex; align-items: center; gap: .5rem; }
+.edit > :first-child { flex: 1; min-width: 0; }
+
+.search { padding: 1rem 0 .5rem; }
+.search .quiet { margin-top: .5rem; }
+.search label { display: block; font-weight: 600; margin-bottom: .35rem; }
+.note { padding: 2.5rem 0; display: grid; gap: 1rem; justify-items: start; }
+.note h2 { font-size: 1.15rem; }
+footer { padding: 1.5rem 0; }
+
+.lost {
+    display: flex; gap: .75rem; align-items: center; padding: .75rem 1rem; background: var(--edge); color: var(--night);
+}
+.lost p { flex: 1; }
+.lost .button { color: var(--text); }
+.toast {
+    position: fixed; z-index: 4; left: 1rem; right: 1rem; bottom: calc(5rem + env(safe-area-inset-bottom)); margin: auto;
+    max-width: 36rem; width: fit-content; padding: .7rem 1rem; border-radius: var(--radius);
+    background: var(--edge); color: var(--night); font-weight: 600; pointer-events: none;
+}
+.toast:empty { display: none; }
+
+/* --- Tabs --- */
+.tabs {
+    position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; background: var(--navy);
+    padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line);
+}
+.tabs a {
+    flex: 1; max-width: 13rem; min-height: 3.5rem; display: grid; place-items: center; text-decoration: none;
+    color: var(--soft); border-top: 4px solid transparent; padding-bottom: 4px;
+}
+.tabs a[aria-current] { color: var(--text); font-weight: 700; border-top-color: var(--edge); }
+.tabs a:focus-visible { outline-offset: -5px; }
+.tabs a:active { background: var(--blue); }
+
+/* --- Remote --- */
+.screen { margin: 1rem 0; padding: .9rem 1rem; border: 2px solid var(--edge); border-radius: var(--radius); min-height: 7.5rem; }
+.screen h2 { font-size: .95rem; color: var(--soft); }
+.screen .selected { font-size: 1.25rem; font-weight: 700; }
+.pads { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 1.5rem .5rem; margin: 1.5rem 0; }
+.pad { --key: min(3.25rem, 25vw); display: grid; grid-template: repeat(3, var(--key)) / repeat(3, var(--key)); gap: .1rem; }
+.pad .button, .shoulders .button { padding: 0; min-width: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pad .button { border-radius: 50%; min-height: 0; }
+.pad.arrows .button { border-radius: .4rem; }
+.pad :nth-child(1) { grid-area: 1 / 2; }
+.pad :nth-child(2) { grid-area: 2 / 1; }
+.pad :nth-child(3) { grid-area: 2 / 3; }
+.pad :nth-child(4) { grid-area: 3 / 2; }
+.pad svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.5; grid-area: auto; }
+.shoulders { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.wide { width: 100%; margin-top: 1rem; }
+.does { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; list-style: none; padding: 0; margin: 1rem 0; }
+
+/* --- Shortcuts --- */
+.text { padding-top: 1rem; padding-bottom: 1rem; display: grid; gap: .75rem; }
+.part { padding-top: 1.75rem; padding-bottom: .5rem; display: grid; gap: .75rem; justify-items: start; }
+.part h2 { font-size: 1.15rem; }
+.part ol { padding-inline-start: 1.4rem; display: grid; gap: .4rem; }
+.full { width: 100%; }
+
+dialog {
+    max-width: min(26rem, calc(100vw - 2rem)); padding: 1.25rem; border: 2px solid var(--edge); border-radius: var(--radius);
+    background: var(--panel); color: var(--text);
+}
+dialog::backdrop { background: rgb(5 10 28 / .8); }
+dialog h2 { font-size: 1.15rem; margin-bottom: .5rem; }
+dialog .tools { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+</style>
+</head>
+<body>
+
+<header id="header">
+    <img class="banner" id="banner" src="/banner.jpg" width="805" height="253" alt="Casmak" fetchpriority="high">
+</header>
+<div class="top">
+<div class="bar">
+    <a class="button" id="back" hidden>Back</a>
+    <h1 id="title" tabindex="-1">Casmak</h1>
+    <button class="button" id="edit" type="button" aria-pressed="false" hidden>Edit quick access</button>
+</div>
+<div class="lost" id="lost" role="alert" hidden>
+    <p id="lost-text"></p>
+    <button class="button" id="retry" type="button">Try again</button>
+</div>
+</div>
+
+<main>
+    <section id="view-menu">
+        <div class="search">
+            <label for="query">Search the whole menu</label>
+            <input class="field" id="query" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+            <p class="quiet" id="progress" role="status"></p>
+        </div>
+        <ul class="rows" id="results" hidden></ul>
+        <div id="page"></div>
+        <footer class="quiet" id="about" hidden><p id="about-text"></p></footer>
+    </section>
+
+    <section id="view-remote" hidden>
+        <div class="screen">
+            <h2 id="tv-title"></h2>
+            <p class="selected" id="tv-row"></p>
+            <p id="tv-value"></p>
+            <p class="quiet" id="tv-about"></p>
+        </div>
+        <div class="pads">
+            <div class="pad arrows" role="group" aria-label="D-pad">
+                <button class="button" type="button" data-button="up" data-holds aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button>
+                <button class="button" type="button" data-button="left" data-holds aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+                <button class="button" type="button" data-button="right" data-holds aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+                <button class="button" type="button" data-button="down" data-holds aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
+            </div>
+            <!-- the shapes on the buttons of the controller -->
+            <div class="pad" role="group" aria-label="Buttons">
+                <button class="button" type="button" data-button="triangle" aria-label="Triangle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/></svg></button>
+                <button class="button" type="button" data-button="square" aria-label="Square"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/></svg></button>
+                <button class="button" type="button" data-button="circle" aria-label="Circle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg></button>
+                <button class="button" type="button" data-button="cross" aria-label="Cross"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M20 4L4 20"/></svg></button>
+            </div>
+        </div>
+        <div class="shoulders">
+            <button class="button" type="button" data-button="l1">L1</button>
+            <button class="button" type="button" data-button="r3">R3</button>
+            <button class="button" type="button" data-button="r1">R1</button>
+        </div>
+        <ul class="does quiet" id="does"></ul>
+        <button class="button main wide" id="tv-open" type="button">Open the menu on the TV</button>
+    </section>
+
+    <section id="view-shortcuts" hidden>
+        <div class="text">
+            <p>A shortcut presses one row of the menu for you, straight from your home screen. For a switch, the first tap turns it on and the next one off.</p>
+            <p class="quiet">They work while you play and <b>Allow external apps</b> is on in the Settings Menu.</p>
+        </div>
+        <section id="get-app" class="part">
+            <h2>Android</h2>
+            <p>The CasmakControl app has this whole page, finds your PS5 by itself, and puts any row from below on your home screen.</p>
+            <a class="button main" href="https://github.com/CazymirTM/Casmak/releases/latest">Download CasmakControl.apk</a>
+        </section>
+        <section id="other-phones" class="part">
+            <h2>iPhone and other apps</h2>
+            <ol>
+                <li>In the Shortcuts app, make a new shortcut with the action <b>Get Contents of URL</b>.</li>
+                <li>Copy the address of a row from below into it.</li>
+                <li>Open the details of the action and change <b>Method</b> to <b>POST</b>.</li>
+                <li>Add the shortcut to your home screen.</li>
+            </ol>
+            <p class="quiet">Any other app that can send a POST request can use these addresses too. If your router gives the PS5 a new address, copy them again.</p>
+        </section>
+        <section class="part">
+            <h2>Your rows</h2>
+            <ul class="rows full" id="picks"></ul>
+            <p class="quiet" id="pick-note" role="status"></p>
+            <a class="button" id="pick-add" href="#menu">Change Quick access</a>
+        </section>
+    </section>
+</main>
+
+<nav class="tabs" aria-label="Casmak">
+    <a href="#menu" data-tab="menu">Menu</a>
+    <a href="#remote" data-tab="remote">TV remote</a>
+    <a href="#shortcuts" data-tab="shortcuts">Shortcuts</a>
+</nav>
+<div class="toast" id="toast" role="status"></div>
+
+<dialog id="ask" aria-labelledby="ask-title">
+    <h2 id="ask-title">Close this page for all phones?</h2>
+    <p>Without external apps, this page and your shortcuts stop working. You can switch it on again on the TV, in the Settings Menu.</p>
+    <div class="tools">
+        <button class="button main" type="button" id="ask-no">Keep it on</button>
+        <button class="button" type="button" id="ask-yes">Turn it off</button>
+    </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* Phones that got no new browser since 2020 do not have this. */
+if (!Element.prototype.replaceChildren) {
+    Element.prototype.replaceChildren = function (...children) {
+        this.textContent = "";
+        this.append(...children);
+    };
+}
+
+/* Makes an element. Texts go in as texts, never as HTML, as names in the menu can be anything. */
+function make(tag, settings, ...children) {
+    const element = document.createElement(tag);
+    for (const [name, value] of Object.entries(settings || {})) {
+        if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
+        else if (value === true) element.setAttribute(name, "");
+        else if (value !== false && value !== undefined && value !== null) element.setAttribute(name, value);
+    }
+    element.append(...children.filter(child => child !== null && child !== undefined));
+    return element;
+}
+
+/* --- Talking to the PS5 -------------------------------------------------------------------------
+ * One request at a time, as the game answers one per frame. What the player does goes first, then pictures and what the
+ * search reads. */
+const waiting = [[], []];
+let isAsking = false;
+
+class Refused extends Error {
+    constructor(answer) { super(answer.message || "The menu refused this."); this.code = answer.error; }
+}
+
+function ask(path, body, { later = false, kind = "json" } = {}) {
+    return new Promise((done, fail) => {
+        waiting[later ? 1 : 0].push({ path, body, kind, done, fail });
+        askNext();
+    });
+}
+
+async function askNext() {
+    const job = isAsking ? null : waiting[0].shift() || waiting[1].shift();
+    if (!job) return;
+    isAsking = true;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 8000);
+    try {
+        const answer = await fetch(job.path, {
+            method: job.body ? "POST" : "GET", body: job.body ? JSON.stringify(job.body) : undefined, signal: stop.signal,
+        });
+        if (job.kind === "picture" && answer.ok) {
+            job.done(await answer.blob());
+        } else {
+            const json = await answer.json();
+            if (json.ok === false) job.fail(new Refused(json)); else job.done(json);
+        }
+        showLost(false);
+    } catch (error) {
+        showLost(true);
+        job.fail(error);
+    } finally {
+        clearTimeout(timer);
+        isAsking = false;
+        askNext();
+    }
+}
+
+const readPage = (path, settings) => ask("/v1/page?path=" + encodeURIComponent(path), null, settings);
+
+function showLost(isLost) {
+    if ($("lost").hidden === !isLost) return;
+    $("lost-text").textContent = "The PS5 does not answer. Is the game running, and is your phone on the same network?";
+    $("lost").hidden = !isLost;
+}
+
+let toastTimer = 0;
+let lastToast = { text: "", at: 0 };
+function toast(text) {
+    /* A message comes with the answer and, to all phones, as an event. */
+    if (!text || (text === lastToast.text && Date.now() - lastToast.at < 1500)) return;
+    lastToast = { text, at: Date.now() };
+    $("toast").textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $("toast").textContent = ""; }, 4500);
+}
+
+const sayWhy = error => toast(error instanceof Refused ? error.message : "The PS5 does not answer.");
+
+/* --- Rows --------------------------------------------------------------------------------------- */
+let quickAccess = new Set();   /* of "path/row" */
+let isEditing = false;
+const keyOf = (path, id) => path ? path + "/" + id : id;
+let lastId = 0;
+
+const shown = [];   /* the rows on the screen: { path, row, update } */
+
+function show(path, row, update) {
+    const entry = { path, row, update };
+    shown.push(entry);
+    return entry;
+}
+
+/* A new value from the PS5. The rows of Quick access are those of other pages. */
+function takeValue(path, id, value, label) {
+    for (const entry of shown) {
+        const isSame = entry.path === path ? entry.row.id === id
+            : entry.path === "quick_access" && entry.row.id === id && entry.row.label === label;
+        if (isSame && value !== undefined && entry.row.value !== value) {
+            entry.row.value = value;
+            entry.update();
+        }
+    }
+    const known = index.get(keyOf(path, id));
+    if (known && value !== undefined) known.row.value = value;
+}
+
+async function send(entry, value) {
+    const { path, row } = entry;
+    if (row.id === "allow_external_apps" && value === false && !await mayClose()) {
+        entry.update();
+        return;
+    }
+    try {
+        const answer = await ask("/v1/set", { path, row: row.id, value });
+        toast(answer.message);
+        if (answer.row) Object.assign(row, { value: answer.row.value });
+    } catch (error) {
+        sayWhy(error);
+    }
+    entry.update();
+}
+
+async function press(entry) {
+    const { path, row } = entry;
+    try {
+        const answer = await ask("/v1/press", { path, row: row.id });
+        toast(answer.message || row.label + ": done");
+        if (answer.row && answer.row.value !== undefined) takeValue(path, row.id, answer.row.value, row.label);
+    } catch (error) {
+        sayWhy(error);
+        if (error.code !== "row_gone" && error.code !== "page_gone") return;
+    }
+    if (!$("query").value.trim()) refresh();
+}
+
+function mayClose() {
+    const dialog = $("ask");
+    if (!dialog.showModal) return Promise.resolve(window.confirm($("ask-title").textContent));
+    return new Promise(done => {
+        const finish = answer => { dialog.onclose = null; dialog.close(); done(answer); };
+        $("ask-no").onclick = () => finish(false);
+        $("ask-yes").onclick = () => finish(true);
+        dialog.onclose = () => done(false); /* with Escape */
+        dialog.showModal();
+    });
+}
+
+function words(row, trail) {
+    return make("span", { class: "words" },
+        make("b", {}, row.label),
+        trail ? make("span", { class: "quiet" }, trail) : null,
+        row.about ? make("span", { class: "quiet" }, row.about) : null,
+        row.available === false ? make("span", { class: "quiet" }, "Not possible right now") : null);
+}
+
+/* Pictures come from the game one by one, so only those in sight are asked for. */
+const watcher = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+    for (const { isIntersecting, target } of entries) {
+        if (isIntersecting) { watcher.unobserve(target); loadPicture(target); }
+    }
+}, { rootMargin: "200px" }) : null;
+const pictures = new Map();
+
+async function loadPicture(image) {
+    const name = image.dataset.name;
+    try {
+        if (!pictures.has(name)) {
+            const blob = await ask("/v1/picture?name=" + encodeURIComponent(name), null, { later: true, kind: "picture" });
+            pictures.set(name, URL.createObjectURL(blob));
+        }
+        image.src = pictures.get(name);
+    } catch (error) {
+        image.remove();
+    }
+}
+
+function pictureOf(row) {
+    if (!row.picture || !watcher) return null;
+    const image = make("img", { class: "picture", width: 96, height: 64, alt: "", "data-name": row.picture });
+    watcher.observe(image);
+    return image;
+}
+
+const makers = {
+    page(path, row, trail) {
+        const isOff = row.available === false || !row.path;
+        const inside = [pictureOf(row), words(row, trail)];
+        return isOff ? make("div", { class: "use off" }, ...inside)
+            : make("a", { class: "use", href: "#menu/" + row.path }, ...inside,
+                make("span", { class: "chevron", "aria-hidden": "true" }));
+    },
+    action(path, row, trail) {
+        const entry = show(path, row, () => {});
+        return make("button", { class: "use", type: "button", disabled: row.available === false, onclick: () => press(entry) },
+            pictureOf(row), words(row, trail));
+    },
+    info(path, row, trail) {
+        const value = make("span", { class: "end" }, String(row.value ?? ""));
+        show(path, row, () => { value.textContent = String(row.value ?? ""); });
+        return make("div", { class: "use" + (row.available === false ? " off" : "") }, words(row, trail), value);
+    },
+    toggle(path, row, trail) {
+        const state = make("span", { class: "state", "aria-hidden": "true" });
+        const text = words(row, trail);
+        text.firstChild.id = "label-" + ++lastId;
+        const button = make("button", {
+            class: "use", type: "button", role: "switch", "aria-labelledby": text.firstChild.id, disabled: row.available === false,
+            onclick: () => send(entry, !row.value),
+        }, pictureOf(row), text, make("span", { class: "end" }, state, make("span", { class: "track", "aria-hidden": "true" })));
+        if (row.about) button.setAttribute("aria-description", row.about);
+        const entry = show(path, row, () => {
+            button.setAttribute("aria-checked", String(row.value === true));
+            state.textContent = row.available === false ? "" : row.value ? "On" : "Off";
+        });
+        entry.update();
+        return button;
+    },
+    number(path, row, trail) {
+        const id = "row-" + ++lastId;
+        const isOff = row.available === false;
+        const fit = value => {
+            const steps = Math.round((value - row.min) / (row.step || 1));
+            return Number(Math.min(row.max, Math.max(row.min, row.min + steps * (row.step || 1))).toFixed(row.decimals || 0));
+        };
+        const input = make("input", {
+            class: "field", id, type: "number", inputmode: row.min < 0 ? "text" : "decimal", min: row.min, max: row.max,
+            step: "any", disabled: isOff,
+            onchange: () => input.value === "" || !isFinite(input.value) ? entry.update()
+                : send(entry, Math.min(row.max, Math.max(row.min, Number(input.value)))),
+        });
+        const move = by => send(entry, fit(row.value + by * (row.step || 1)));
+        const button = (text, name, by) =>
+            make("button", { class: "button", type: "button", "aria-label": name + " " + row.label, disabled: isOff, onclick: () => move(by) }, text);
+        /* With more steps than a thumb can hit, typing is better. */
+        const hasSlider = !isOff && (row.max - row.min) / (row.step || 1) <= 1000;
+        const slider = hasSlider ? make("input", {
+            type: "range", min: row.min, max: row.max, step: row.step, "aria-label": row.label + ", slider",
+            oninput: () => { input.value = Number(slider.value).toFixed(row.decimals || 0); },
+            onchange: () => send(entry, Number(slider.value)),
+        }) : null;
+        const entry = show(path, row, () => {
+            if (row.value === undefined) return;
+            if (document.activeElement !== input || Number(input.value) !== row.value) input.value = row.value.toFixed(row.decimals || 0);
+            if (slider) slider.value = row.value;
+        });
+        entry.update();
+        const texts = words(row, trail);
+        const label = make("label", { for: id }, row.label);
+        texts.replaceChild(label, texts.firstChild);
+        return make("div", { class: "setting" + (isOff ? " off" : "") }, texts,
+            isOff ? null : make("div", { class: "tools" }, button("\u2212", "Less", -1), input, button("+", "More", 1),
+                row.unit ? make("span", {}, row.unit) : null, pressButton(entry)),
+            slider);
+    },
+    choice(path, row, trail) {
+        const id = "row-" + ++lastId;
+        const isOff = row.available === false;
+        const select = make("select", { class: "field", id, disabled: isOff, onchange: () => send(entry, Number(select.value)) },
+            ...(row.names || []).map((name, place) => make("option", { value: place }, name)));
+        const entry = show(path, row, () => { if (row.value !== undefined) select.value = String(row.value); });
+        entry.update();
+        const texts = words(row, trail);
+        texts.replaceChild(make("label", { for: id }, row.label), texts.firstChild);
+        return make("div", { class: "setting" + (isOff ? " off" : "") }, texts,
+            isOff ? null : make("div", { class: "tools" }, select, pressButton(entry)));
+    },
+};
+
+/* On a few numbers and choices, Cross does something with the chosen value. */
+function pressButton(entry) {
+    return entry.row.press ? make("button", { class: "button", type: "button", onclick: () => press(entry) }, "Use") : null;
+}
+
+const canAdd = (row, isSteady) => isSteady && row.kind !== "info" && row.kind !== "section" && row.id;
+
+function rowElement(path, row, { trail = "", isSteady = true } = {}) {
+    if (row.kind === "section") return make("li", { class: "heading" }, make("h2", {}, row.label));
+    const element = (makers[row.kind] || makers.info)(path, row, trail);
+    if (!isEditing || !canAdd(row, isSteady)) return make("li", {}, element);
+    const key = keyOf(path, row.id);
+    const button = make("button", { class: "button", type: "button", onclick: () => changeQuickAccess(path, row, button) });
+    nameEditButton(button, row, quickAccess.has(key));
+    return make("li", { class: "edit" }, element, button);
+}
+
+function nameEditButton(button, row, isIn) {
+    button.textContent = isIn ? "Remove" : "Add";
+    button.setAttribute("aria-label", (isIn ? "Remove " : "Add ") + row.label + (isIn ? " from Quick access" : " to Quick access"));
+}
+
+async function changeQuickAccess(path, row, button) {
+    const isIn = quickAccess.has(keyOf(path, row.id));
+    try {
+        takeShortcuts(await ask(isIn ? "/v1/shortcuts/remove" : "/v1/shortcuts/add", { list: "quick_access", path, row: row.id }));
+        toast(isIn ? row.label + " is no longer in Quick access" : row.label + " is in Quick access");
+    } catch (error) {
+        sayWhy(error);
+    }
+    nameEditButton(button, row, quickAccess.has(keyOf(path, row.id)));
+}
+
+/* --- The menu ----------------------------------------------------------------------------------- */
+let info = null;
+let page = null;       /* the one on the screen */
+let opened = 0;        /* counts up, so that a late answer for another page is left out */
+const scrolls = new Map();
+let shownHash = "";
+
+function note(title, text, button) {
+    shown.length = 0;
+    $("page").replaceChildren(make("div", { class: "note" }, make("h2", {}, title), text ? make("p", {}, text) : null, button || null));
+}
+
+const pathNow = () => decodeURIComponent(location.hash.replace(/^#menu\/?/, ""));
+
+async function openPage(path) {
+    const number = ++opened;
+    page = null;
+    $("title").textContent = path ? "Opening" : "Main menu";
+    note("Reading this page from the game", "");
+    try {
+        const found = await readPage(path);
+        if (number !== opened) return;
+        page = found;
+        $("title").textContent = path ? found.title : "Main menu";
+        draw();
+        window.scrollTo(0, scrolls.get(location.hash) || 0);
+    } catch (error) {
+        if (number === opened) explain(error);
+    }
+}
+
+function explain(error) {
+    const again = make("button", { class: "button main", type: "button", onclick: () => openPage(pathNow()) }, "Try again");
+    if (error.code === "not_in_game") {
+        $("title").textContent = "Main menu";
+        note("You are not in the game yet", "Load your save and wait until you can walk around. This page then opens by itself.", again);
+    } else if (error.code === "busy") {
+        note("The game is paused", "Close its pause menu on the TV, then try again.", again);
+    } else if (error.code === "page_gone") {
+        $("title").textContent = "Page not found";
+        note("This page is not there any more", "It may depend on what is near you, or on what you are driving.",
+            make("a", { class: "button main", href: "#menu" }, "Go to the main menu"));
+    } else if (error instanceof Refused) {
+        note("The menu could not show this page", error.message, again);
+    } else {
+        note("No connection to the PS5", "Start the game, load Casmak, and switch on Allow external apps in the Settings Menu.", again);
+    }
+}
+
+function draw() {
+    shown.length = 0;
+    if (!page.rows.length) {
+        note("Nothing here right now", page.path === "quick_access"
+            ? "Quick access is for the rows you use most. Open any page and tap Edit quick access at the top."
+            : "This list depends on what is going on in the game. Open it again later.");
+        return;
+    }
+    const path = page.path ?? pathNow();
+    $("page").replaceChildren(make("ul", { class: "rows" }, ...page.rows.map(row => rowElement(path, row, { isSteady: !page.changes }))));
+}
+
+/* After a press, or when the phone wakes up. Rows that are still there keep their place and the focus. */
+async function refresh() {
+    if (!page || tabNow() !== "menu") return;
+    const number = opened;
+    try {
+        const found = await readPage(page.path ?? pathNow());
+        if (number !== opened || !page) return;
+        const shape = rows => JSON.stringify(rows.map(row => [row.kind, row.id, row.label, row.available, row.names, row.about]));
+        const isSame = shape(found.rows) === shape(page.rows);
+        if (isSame) {
+            for (const row of found.rows) if (row.id) takeValue(found.path, row.id, row.value, row.label);
+        } else {
+            page = found;
+            if (!$("query").value.trim()) draw();
+        }
+    } catch (error) {
+        if (error.code === "page_gone" || error.code === "not_in_game") explain(error);
+    }
+}
+
+function setEditing(on) {
+    isEditing = on;
+    $("edit").setAttribute("aria-pressed", String(on));
+    $("edit").textContent = on ? "Done" : "Edit quick access";
+    $("edit").classList.toggle("main", on);
+}
+
+$("edit").addEventListener("click", () => {
+    setEditing(!isEditing);
+    if ($("query").value.trim()) search(); else if (page) draw();
+});
+
+/* --- Search ------------------------------------------------------------------------------------- 
+ * The first search reads all pages once, which takes some seconds. Results come while it reads. Pages whose rows depend on
+ * the moment are left out, but they can be found themselves. */
+const index = new Map();   /* "path/row" to { path, row, trail, text } */
+let crawl = null;
+let pagesRead = 0;
+let isCrawled = false;
+let found = 0;
+const mostResults = 60;
+
+async function readAll() {
+    const todo = [{ path: "", trail: "" }];
+    const seen = new Set([""]);
+    while (todo.length) {
+        const { path, trail } = todo.shift();
+        let read;
+        try {
+            read = await readPage(path, { later: true });
+        } catch (error) {
+            if (error.code !== "page_gone" && error.code !== "row_gone") throw error;
+            continue;
+        }
+        pagesRead++;
+        for (const row of read.rows) {
+            if (row.kind === "section" || !row.id) continue;
+            const known = { path, row, trail, text: (row.label + " " + (row.about || "")).toLowerCase(), label: row.label.toLowerCase() };
+            index.set(keyOf(path, row.id), known);
+            offer(known);
+            const depth = path ? path.split("/").length : 0;
+            if (row.kind === "page" && row.path && !row.changes && row.available !== false && depth < 6 && !seen.has(row.path)) {
+                seen.add(row.path);
+                todo.push({ path: row.path, trail: trail ? trail + " / " + row.label : row.label });
+            }
+        }
+        tellProgress();
+    }
+    isCrawled = true;
+    tellProgress();
+}
+
+const wanted = () => $("query").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+function offer(known) {
+    const parts = wanted();
+    if (!parts.length || !parts.every(part => known.text.includes(part))) return;
+    found++;
+    if (found <= mostResults) {
+        $("results").append(rowElement(known.path, known.row, { trail: known.trail || "Main menu" }));
+    }
+}
+
+function tellProgress() {
+    if (!wanted().length) { $("progress").textContent = ""; return; }
+    const count = found === 1 ? "1 row found" : found + " rows found";
+    $("progress").textContent = !isCrawled ? count + ", still reading the menu (" + pagesRead + " pages)"
+        : found === 0 ? "No row has these words. Try a shorter one."
+        : found > mostResults ? count + ", the first " + mostResults + " are here" : count;
+}
+
+function search() {
+    const isSearching = wanted().length > 0;
+    $("results").hidden = !isSearching;
+    $("page").hidden = isSearching;
+    $("results").replaceChildren();
+    found = 0;
+    if (!isSearching) {
+        tellProgress();
+        if (page) draw();
+        return;
+    }
+    shown.length = 0;
+    /* A row whose name has the word comes before one that only explains itself with it. */
+    const parts = wanted();
+    const inName = known => parts.every(part => known.label.includes(part)) ? 0 : 1;
+    [...index.values()].sort((a, b) => inName(a) - inName(b)).forEach(offer);
+    if (!crawl) {
+        crawl = readAll().catch(error => {
+            crawl = null;
+            $("progress").textContent = error instanceof Refused ? error.message : "The PS5 stopped answering. Type again to go on.";
+        });
+    }
+    tellProgress();
+}
+
+let typingTimer = 0;
+$("query").addEventListener("input", () => { clearTimeout(typingTimer); typingTimer = setTimeout(search, 200); });
+$("query").addEventListener("keydown", event => { if (event.key === "Enter") event.target.blur(); });
+
+/* --- TV remote ----------------------------------------------------------------------------------- */
+let tv = null;
+
+function drawRemote() {
+    const isOpen = !!tv && tv.open;
+    const used = new Map(isOpen ? (tv.buttons || []).map(each => [each.button, each.does]) : []);
+    for (const button of document.querySelectorAll("[data-button]")) button.disabled = !used.has(button.dataset.button);
+    const row = isOpen ? (tv.rows || []).find(each => each.id === tv.selected) : null;
+    $("tv-title").textContent = !tv ? "Asking the PS5" : isOpen ? tv.title : "On the TV";
+    $("tv-row").textContent = row ? row.label : !tv ? "" : isOpen ? "" : tv.inGame ? "The menu is closed" : "You are not in the game yet";
+    $("tv-value").textContent = row ? valueText(row) : "";
+    $("tv-about").textContent = row ? row.about || "" : tv && !isOpen && tv.inGame ? "Open it with the button below." : "";
+    const names = { cross: "Cross", circle: "Circle", square: "Square", triangle: "Triangle", r3: "R3", l1: "L1", r1: "R1", left: "Left", right: "Right", up: "Up", down: "Down" };
+    $("does").replaceChildren(...[...used].filter(([, does]) => does).map(([button, does]) => make("li", {}, names[button] + ": " + does)));
+    $("tv-open").textContent = isOpen ? "Close the menu on the TV" : "Open the menu on the TV";
+    $("tv-open").disabled = !tv || !tv.inGame;
+}
+
+function valueText(row) {
+    if (row.available === false) return "Not possible right now";
+    if (row.kind === "toggle") return row.value ? "On" : "Off";
+    if (row.kind === "choice") return (row.names || [])[row.value] || "";
+    if (row.kind === "number") return row.value.toFixed(row.decimals || 0) + (row.unit ? " " + row.unit : "");
+    return row.kind === "info" ? String(row.value ?? "") : "";
+}
+
+async function readTv() {
+    try {
+        tv = await ask("/v1/menu");
+        drawRemote();
+    } catch (error) {
+        if (error instanceof Refused) sayWhy(error);
+    }
+}
+
+$("tv-open").addEventListener("click", async () => {
+    try {
+        await ask(tv.open ? "/v1/menu/close" : "/v1/menu/open", {});
+    } catch (error) {
+        sayWhy(error);
+    }
+    readTv();
+});
+
+for (const button of document.querySelectorAll("[data-button]")) {
+    const holds = button.hasAttribute("data-holds");
+    let turn = 0; /* of the finger on it */
+    const pressOnce = () => ask("/v1/menu/button", { button: button.dataset.button });
+    button.addEventListener("pointerdown", async event => {
+        if (event.button !== 0 || button.disabled) return;
+        const mine = ++turn;
+        try {
+            await pressOnce();
+            if (!holds) return;
+            await new Promise(done => setTimeout(done, 350));
+            while (turn === mine && !button.disabled) {
+                await pressOnce();
+                await new Promise(done => setTimeout(done, 90));
+            }
+        } catch (error) {
+            sayWhy(error);
+        }
+    });
+    for (const name of ["pointerup", "pointercancel", "pointerleave", "blur"]) button.addEventListener(name, () => { turn++; });
+    /* From a keyboard or a screen reader, where no pointer goes down. */
+    button.addEventListener("click", event => { if (event.detail === 0) pressOnce().catch(sayWhy); });
+    button.addEventListener("contextmenu", event => event.preventDefault());
+}
+
+/* --- Shortcuts ------------------------------------------------------------------------------------ */
+let picks = null;                       /* rows that one press is enough for: { path, row, label } */
+const app = window.CasmakApp || null;   /* there when CasmakControl shows this page: app/src/.../MainActivity.java */
+
+function takeShortcuts(lists) {
+    quickAccess = new Set((lists.quick_access || []).map(each => keyOf(each.path, each.row)));
+    const all = new Map();
+    for (const each of [...(lists.quick_access || []), ...(lists.wheel || []), ...(lists.hotkeys || [])]) {
+        const key = each.row ? keyOf(each.path, each.row) : "";
+        if (key && !each.gone && (each.kind === "action" || each.kind === "toggle")) all.set(key, each);
+    }
+    picks = [...all.values()];
+}
+
+function drawShortcuts() {
+    $("get-app").hidden = $("other-phones").hidden = !!app;
+    $("pick-add").hidden = !picks;
+    $("picks").replaceChildren(...(picks || []).map(each => {
+        const text = app ? "Add to home screen" : "Copy address";
+        return make("li", { class: "edit" }, make("div", { class: "use" }, make("span", { class: "words" }, make("b", {}, each.label))),
+            make("button", { class: "button", type: "button", "aria-label": text + ": " + each.label,
+                onclick: () => app ? toast(app.pin(each.path, each.row, each.label)) : copy(addressOf(each)) }, text));
+    }));
+    $("pick-note").textContent = !picks ? "Reading your rows from the game"
+        : picks.length ? "These come from your Quick access, wheel and hotkeys. Numbers and lists cannot be a shortcut."
+        : "Nothing to choose from yet. Add the actions and switches you use most to Quick access first, here or on the TV with Triangle.";
+}
+
+const addressOf = each => location.origin + "/v1/press?" + new URLSearchParams({ path: each.path, row: each.row });
+
+/* Browsers keep their clipboard from pages without https, which the PS5 cannot offer. The older way works there. */
+async function copy(text) {
+    let isCopied = false;
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            isCopied = true;
+        } else {
+            const before = document.activeElement;
+            const field = make("textarea", { class: "hidden-text", readonly: true, "aria-hidden": "true" }, text);
+            document.body.append(field);
+            field.select();
+            isCopied = document.execCommand("copy");
+            field.remove();
+            before.focus({ preventScroll: true });
+        }
+    } catch (error) { /* said below */ }
+    toast(isCopied ? "Address copied" : "Your browser does not allow copying. The address is " + text);
+}
+
+async function readShortcuts() {
+    try {
+        takeShortcuts(await ask("/v1/shortcuts"));
+        if (tabNow() === "shortcuts") drawShortcuts();
+    } catch (error) {
+        if (tabNow() === "shortcuts" && !picks) {
+            $("pick-note").textContent = error.code === "not_in_game" ? "You are not in the game yet. Load your save first."
+                : error.code === "busy" ? "The game is paused. Close its pause menu on the TV." : "The PS5 does not answer.";
+        }
+    }
+}
+
+$("pick-add").addEventListener("click", () => setEditing(true));
+
+/* --- Where we are --------------------------------------------------------------------------------- */
+const tabNow = () => (/^#(menu|remote|shortcuts)/.exec(location.hash) || [, "menu"])[1];
+
+function go() {
+    const tab = tabNow();
+    const path = tab === "menu" ? pathNow() : "";
+    const isFirst = !shownHash;
+    shownHash = location.hash || "#menu";
+    for (const name of ["menu", "remote", "shortcuts"]) $("view-" + name).hidden = name !== tab;
+    for (const link of document.querySelectorAll("[data-tab]")) {
+        if (link.dataset.tab === tab) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+    }
+    $("header").hidden = tab !== "menu" || path !== "";
+    $("about").hidden = $("header").hidden || !info;
+    $("back").hidden = !path;
+    $("back").href = "#menu" + (path.includes("/") ? "/" + path.slice(0, path.lastIndexOf("/")) : "");
+    $("edit").hidden = tab !== "menu";
+    if (tab === "menu") {
+        $("query").value = "";
+        $("results").hidden = true;
+        $("results").replaceChildren();
+        $("page").hidden = false;
+        tellProgress();
+        openPage(path);
+    } else {
+        setEditing(false);
+        opened++;
+        $("title").textContent = tab === "remote" ? "TV remote" : "Shortcuts on your phone";
+        window.scrollTo(0, 0);
+        if (tab === "remote") { drawRemote(); readTv(); } else { drawShortcuts(); readShortcuts(); }
+    }
+    if (!isFirst) $("title").focus({ preventScroll: true });
+}
+
+window.addEventListener("scroll", () => { if (page) scrolls.set(location.hash, window.scrollY); }, { passive: true });
+window.addEventListener("hashchange", go);
+
+/* --- What happens on the PS5 ----------------------------------------------------------------------- */
+let events = null;
+
+function listen() {
+    if (events) events.close();
+    events = new EventSource("/v1/events");
+    const on = (name, use) => events.addEventListener(name, event => use(JSON.parse(event.data)));
+    events.onopen = () => {
+        showLost(false);
+        if (!page && !isAsking && tabNow() === "menu") openPage(pathNow());
+    };
+    events.onerror = () => showLost(true);
+    on("menu", data => { tv = data; if (tabNow() === "remote") drawRemote(); });
+    on("selected", data => { if (tv) { Object.assign(tv, data); if (tabNow() === "remote") drawRemote(); } });
+    on("value", data => {
+        takeValue(data.path, data.row, data.value, data.label);
+        const row = tv && tv.path === data.path ? (tv.rows || []).find(each => each.id === data.row) : null;
+        if (row) { row.value = data.value; if (tabNow() === "remote") drawRemote(); }
+    });
+    on("message", data => { if (data.text !== "An external app is connected") toast(data.text); }); /* that is this page */
+    on("shortcuts", readShortcuts);
+    on("game", data => {
+        if (tv) tv.inGame = data.inGame;
+        if (tabNow() === "remote") readTv(); else if (tabNow() === "shortcuts") readShortcuts(); else if (data.inGame && !page) openPage(pathNow());
+    });
+}
+
+async function start() {
+    try {
+        info = await ask("/v1/info");
+        $("about-text").textContent = info.menu + " " + info.version + ", based on OpenLeonidaMenu " + info.base
+            + ". Everyone on your network can use this page while Allow external apps is on.";
+        $("about").hidden = $("header").hidden;
+    } catch (error) { /* the page says so */ }
+    readShortcuts();
+}
+
+$("retry").addEventListener("click", () => {
+    if (app) { app.reconnect(); return; } /* it looks for the PS5 again, whose address may be new */
+    listen(); start(); go();
+});
+
+/* A phone cuts the connection while it sleeps. */
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { events.close(); return; }
+    listen();
+    if (tabNow() === "menu") { if (page) refresh(); else openPage(pathNow()); }
+    if (tabNow() === "remote") readTv();
+    if (tabNow() === "shortcuts") readShortcuts();
+});
+
+/* On a slow network the PS5 may give up on the picture while the rest is still loading. */
+let bannerTries = 0;
+function askBannerAgain() {
+    if (bannerTries++ < 3) setTimeout(() => { $("banner").src = "/banner.jpg?again=" + bannerTries; }, 2000);
+}
+$("banner").addEventListener("error", askBannerAgain);
+if ($("banner").complete && !$("banner").naturalWidth) askBannerAgain();
+
+go();
+start();
+listen();
+</script>
+</body>
+</html>

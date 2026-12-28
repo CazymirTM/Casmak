@@ -113,6 +113,39 @@ TEST(passesRequestsOnToTheCore) {
     CHECK_EQUAL(core.calls, 7);
 }
 
+/* For an app that sends requests but cannot put anything in them. */
+TEST(takesTheFieldsOfAPostFromItsAddress) {
+    Core core;
+    core.post("/v1/press?path=self%2Fbody&row=heal", "");
+    CHECK(core.last.call == ApiBox::Call::Press);
+    CHECK_EQUAL(std::string(core.last.path), "self/body");
+    CHECK_EQUAL(std::string(core.last.row), "heal");
+    core.post("/v1/set?path=self&row=god_mode&value=true", "");
+    CHECK(core.last.kind == ApiBox::Value::Switch);
+    core.post("/v1/set?path=self&row=health&value=12.5", "");
+    CHECK(core.last.kind == ApiBox::Value::Number);
+    CHECK_EQUAL(core.last.value, 12.5);
+    CHECK_EQUAL(core.calls, 3);
+    CHECK(core.post("/v1/set?path=self&row=health&value=much", "").starts_with("HTTP/1.1 400 "));
+    /* A link on any web page could do this, so it does nothing. */
+    CHECK(core.get("/v1/press?path=self&row=heal").starts_with("HTTP/1.1 405 "));
+    CHECK_EQUAL(core.calls, 3);
+}
+
+TEST(showsThePageForPhones) {
+    Core core;
+    const std::string page = core.get("/");
+    CHECK(page.starts_with("HTTP/1.1 200 "));
+    CHECK(has(page, "Content-Type: text/html; charset=utf-8\r\n"));
+    CHECK(has(page, "Cache-Control: no-store\r\n")); /* so that it always fits the menu that runs */
+    CHECK(page.ends_with("</html>\n"));
+    const std::string banner = core.get("/banner.jpg");
+    CHECK(has(banner, "Content-Type: image/jpeg\r\n"));
+    CHECK(has(banner, "Cache-Control: max-age=86400\r\n"));
+    CHECK(core.post("/", "").starts_with("HTTP/1.1 404 "));
+    CHECK_EQUAL(core.calls, 0);
+}
+
 TEST(passesOnWhatChangesTheShortcuts) {
     Core core;
     core.post("/v1/shortcuts/add", R"({"list":"wheel","path":"self","row":"god_mode","place":2})");

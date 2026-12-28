@@ -13,6 +13,16 @@ curl -d '{"path": "self_menu", "row": "god_mode", "value": true}' http://<consol
 curl -N http://<console>:8114/v1/events
 ```
 
+`http://<console>:8114/` itself is a page for phones that does all of this. It is one file without anything from the
+internet, `menu/web/index.html`, and the loader has it inside. The Android app in `app/` shows the same page.
+
+A `POST` without a body takes its fields from the address, for apps that cannot send JSON. A `GET` never changes anything,
+because a link on any web page could send one.
+
+```sh
+curl -X POST "http://<console>:8114/v1/press?path=self_menu&row=god_mode"
+```
+
 ## Requests
 
 ### The menu on the TV

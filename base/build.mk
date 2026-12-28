@@ -35,7 +35,8 @@ HEADERS       := $(call find,base menu,*.hpp)
 IDS_HDR       := $(GENERATED)/ol_ids.hpp
 VERSION_HDR   := $(GENERATED)/ol_version.hpp
 BUILD_HDR     := $(GENERATED)/ol_build.hpp
-GENERATED_HDR := $(IDS_HDR) $(VERSION_HDR) $(BUILD_HDR)
+WEB_HDR       := $(GENERATED)/web_files.hpp
+GENERATED_HDR := $(IDS_HDR) $(VERSION_HDR) $(BUILD_HDR) $(WEB_HDR)
 
 # Menu code sees the public headers only.
 PUBLIC_INC  := -Ibase/include -I$(GENERATED) -iquote menu -iquote menu/pages
@@ -130,6 +131,10 @@ $(GENERATED)/ui_images.hpp: menu/assets/header.png menu/assets/footer.png base/t
 	$(Q)$(PY) base/tools/embed_images.py --header menu/assets/header.png \
 	    --footer menu/assets/footer.png --out $@
 
+$(WEB_HDR): menu/web/index.html menu/web/banner.jpg base/tools/embed_web.py
+	$(call say,GEN   web page)
+	$(Q)$(PY) base/tools/embed_web.py --page menu/web/index.html --banner menu/web/banner.jpg --out $@
+
 PAYLOAD_PARTS := $(GENERATED_HDR) $(GENERATED)/core_image.hpp $(GENERATED)/ui_images.hpp
 
 payload: $(PAYLOAD_PARTS)
@@ -157,7 +162,7 @@ SUPPORT     := $(filter-out %/menu.cpp,$(wildcard base/tests/support/*.cpp))
 define TEST_BINARY
 $(call source_list,$(BUILD)/tests/$(1).sources,$(2))
 
-$(BUILD)/tests/$(1): $(2) $(HEADERS) $(IDS_HDR) $(VERSION_HDR) $(BUILD)/tests/$(1).sources | $(BUILD_HDR)
+$(BUILD)/tests/$(1): $(2) $(HEADERS) $(IDS_HDR) $(VERSION_HDR) $(WEB_HDR) $(BUILD)/tests/$(1).sources | $(BUILD_HDR)
 	@mkdir -p $$(dir $$@)
 	$$(call say,TEST  $(1))
 	$$(Q)$(CXX_TEST) $(TEST_FLAGS) $(3) $(2) -o $$@
@@ -170,7 +175,7 @@ $(eval $(call TEST_BINARY,menu,$(TEST_CORE) $(SUPPORT) $(MENU_SRC) \
 $(eval $(call TEST_BINARY,loader,$(addprefix base/loader/src/,verify.cpp stub.cpp builds.cpp relocations.cpp song.cpp \
     mp3_decoder.cpp flac_decoder.cpp vorbis_decoder.cpp music_player.cpp code_hooks.cpp pad_guard.cpp page_tables.cpp \
     shared_memory.cpp http_message.cpp http_server.cpp menu_api.cpp \
-    block_decoder.cpp picture.cpp) base/core/src/text.cpp base/tests/support/main.cpp \
+    block_decoder.cpp picture.cpp web_page.cpp) base/core/src/text.cpp base/tests/support/main.cpp \
     $(wildcard base/tests/loader/*.cpp),-Ibase/loader/include -isystem base/third_party))
 # With the real offsets, into a game that mostly hides its code.
 $(eval $(call TEST_BINARY,hidden,$(addprefix base/loader/src/,verify.cpp stub.cpp builds.cpp tables.cpp game.cpp \

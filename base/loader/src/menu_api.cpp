@@ -8,6 +8,7 @@
 #include "ol_build.hpp"
 #include "ol_loader/log.hpp"
 #include "ol_loader/picture.hpp"
+#include "ol_loader/web_page.hpp"
 #include "ol_version.hpp"
 
 namespace ol::loader {
@@ -145,13 +146,31 @@ std::optional<ApiBox::Request> requestFor(Call call, const Fields &fields) {
     return isGood ? std::optional(request) : std::nullopt;
 }
 
-/* What a request says: in its address, or as JSON. */
-std::optional<Fields> fieldsOf(const HttpRequest &request) {
-    if (request.method == "GET") {
-        return Fields(JsonObject(request.query.begin(), request.query.end()));
+/* An address has only texts. These fields are a number or a switch. */
+JsonValue valueInAddress(const std::string &name, const std::string &text) {
+    if (name == "value" && (text == "true" || text == "false")) {
+        return text == "true";
     }
-    auto object = parseJsonObject(request.body.empty() ? "{}" : request.body);
-    return object ? std::optional(Fields(std::move(*object))) : std::nullopt;
+    constexpr std::string_view numbers[] = {"value", "x", "y", "z", "place"};
+    if (std::ranges::find(numbers, name) != std::end(numbers)) {
+        if (const auto object = parseJsonObject("{\"n\":" + text + "}"); object && object->size() == 1) {
+            return object->begin()->second;
+        }
+    }
+    return text;
+}
+
+/* What a request says: as JSON or, for the simplest apps, in its address. */
+std::optional<Fields> fieldsOf(const HttpRequest &request) {
+    if (request.method != "GET" && !request.body.empty()) {
+        auto object = parseJsonObject(request.body);
+        return object ? std::optional(Fields(std::move(*object))) : std::nullopt;
+    }
+    JsonObject fields;
+    for (const auto &[name, text] : request.query) {
+        fields[name] = request.method == "GET" ? JsonValue(text) : valueInAddress(name, text);
+    }
+    return Fields(std::move(fields));
 }
 
 HttpAnswer pictureAnswer(std::string_view bytes) {
@@ -209,6 +228,9 @@ void MenuApi::openOrClose() {
 std::optional<HttpAnswer> MenuApi::handle(const HttpRequest &request) {
     if (request.method == "OPTIONS") {
         return HttpAnswer{.body = "{}"}; /* a browser asks whether the page may */
+    }
+    if (const auto page = webAnswer(request)) {
+        return page;
     }
     const auto *const route = std::ranges::find(routes, request.path, &Route::path);
     if (route == std::end(routes)) {

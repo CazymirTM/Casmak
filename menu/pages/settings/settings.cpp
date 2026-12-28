@@ -24,7 +24,7 @@ constexpr Item items[] = {
     Choice("Open menu: right button", config.openRight, openRightNames),
     Section("External apps"),
     Toggle("Allow external apps", config.otherPrograms)
-        .about("Every app and web page on your network can use this menu, through port 8114"),
+        .about("Your phone and every app on your network can use this menu. Shows the address"),
 };
 
 } // namespace

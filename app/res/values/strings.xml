@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CasmakControl</string>
+    <string name="find_title">Find your PS5</string>
+    <string name="looking">Looking for Casmak on your network</string>
+    <string name="not_found">No PS5 with Casmak answered. Check these, then search again.</string>
+    <string name="wrong_address">Nothing with Casmak answers at %1$s.</string>
+    <string name="bad_address">That is not an address. It looks like 192.168.1.50.</string>
+    <string name="check_1">1. Casmak is loaded and you are in the game.</string>
+    <string name="check_2">2. In the menu on the TV, open Settings Menu and switch on Allow external apps.</string>
+    <string name="check_3">3. This phone is on the same network as the PS5, and not only on mobile data.</string>
+    <string name="search_again">Search again</string>
+    <string name="address_label">Or type the address of the PS5. Casmak shows it on the TV when you allow external apps.</string>
+    <string name="connect">Connect to this address</string>
+    <string name="no_answer">Your PS5 does not answer. Is Casmak loaded, with Allow external apps on?</string>
+    <string name="no_pinning">Your home screen app does not allow shortcuts from other apps.</string>
+    <string name="pin_asked">%1$s: your phone asks where to put it</string>
+    <string name="state_on">%1$s: on</string>
+    <string name="state_off">%1$s: off</string>
+    <string name="state_done">%1$s: done</string>
+    <string name="no_app_for_link">No app on this phone opens this link.</string>
+</resources>

@@ -14,6 +14,7 @@
 #include "ol_loader/code_hooks.hpp"
 #include "ol_loader/files.hpp"
 #include "ol_loader/inject.hpp"
+#include "ol_loader/local_address.hpp"
 #include "ol_loader/log.hpp"
 #include "ol_loader/menu_api.hpp"
 #include "ol_loader/music_player.hpp"
@@ -167,6 +168,25 @@ class CoreMailbox {
     uint32_t diagnosticLines_ = 0;
 };
 
+/* Tells the player what to open on a phone, each time that other programs are allowed. */
+void tellAddress(const MenuApi &api, uint16_t &lastPort) {
+    const uint16_t port = api.port();
+    if (port == lastPort) {
+        return;
+    }
+    lastPort = port;
+    if (port == 0) {
+        return;
+    }
+    const std::string address = localAddress();
+    log("api: the page for phones is at http://", address.empty() ? "<no network>" : address, ":", port);
+    if (address.empty()) {
+        notify("The console has no network, so no phone can use the menu.");
+    } else {
+        notify("On your phone, open http://", address, ":", port);
+    }
+}
+
 /* A waiting loader is easy to send twice, and two of them would both patch the game. The lock goes
  * away with the process that holds it. */
 bool isOnlyLoader() {
@@ -260,6 +280,7 @@ int main() {
     MusicPlayer music(game->process, core.shared + offsetof(SharedBlock, music), files::music);
     PadGuard padGuard(game->process, injected->pad);
     MenuApi api(game->process, core.shared + offsetof(SharedBlock, api));
+    uint16_t apiPort = 0;
     constexpr uint32_t stepsBetweenPolls = 5;
     constexpr uint32_t stepsBetweenPadChecks = 50;
     for (uint32_t step = 0; !game->process.isGone(); step++) {
@@ -272,6 +293,7 @@ int main() {
             padGuard.poll();
         }
         api.poll();
+        tellAddress(api, apiPort);
         if (isPollDue || music.isPlaying()) {
             music.poll();
         }
