@@ -4,6 +4,13 @@
 #include "game.hpp"
 #include "menu.hpp"
 
+#include "core/controls.hpp"
+#include "core/host.hpp"
+
+#include <algorithm>
+#include <span>
+#include <string_view>
+
 using namespace ol;
 
 TEST(loadsSavedSettings) {
@@ -154,6 +161,21 @@ TEST(aTapBetweenFramesCounts) {
     ol_core_tick();
     test::frame();
     CHECK(test::shows("Inner Page"));
+}
+
+TEST(theLogTellsHowFarTheButtonsGet) {
+    const auto hasLine = [](std::string_view line) {
+        const SharedBlock &shared = *host()->shared;
+        return std::ranges::any_of(std::span(shared.logLines, shared.logTail),
+                                   [line](const char *logged) { return logged == line; });
+    };
+    test::start();
+    ol_core_pad(0, 0, 0, 0, 0);
+    CHECK(hasLine("[ol] controller read"));
+    CHECK(!hasLine("[ol] the buttons that open the menu were pressed"));
+    test::frame(openComboButtons());
+    CHECK(hasLine("[ol] the buttons that open the menu were pressed"));
+    CHECK(hasLine("[ol] menu opened"));
 }
 
 TEST(theSticksReachTheMenu) {

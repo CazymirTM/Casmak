@@ -71,6 +71,10 @@ Gate tickGate;
 Gate renderGate;
 Atomic<bool> renderSeen;
 
+/* How far the player's buttons get, for the log. Another tool that reads the controller can stop them on the way. */
+enum class ButtonsSeen : uint8_t { Nothing, Controller, Combo };
+Atomic<ButtonsSeen> buttonsSeen;
+
 const Host *activeHost;
 int32_t lastFrameCount;
 uint32_t timesOpened;
@@ -249,7 +253,9 @@ bool updateNavigation(bool canShow) {
     }
     if (canShow) {
         const NavigationEvents events = navigation.update(input);
-        timesOpened += events.opened ? 1 : 0;
+        if (events.opened && timesOpened++ == 0) {
+            log("[ol] menu opened");
+        }
         if (events.searched) {
             typeText("Search", lastSearch(),
                      [](const char *text) { navigation.show(search(navigation.searchedPage(), text)); });
@@ -328,6 +334,16 @@ void runFrame() {
     tellDiagnostics();
 }
 
+void noteButtons(uint32_t held) {
+    const uint32_t combo = openCombo.load();
+    const bool isCombo = combo != 0 && (held & combo) == combo;
+    const ButtonsSeen seen = isCombo ? ButtonsSeen::Combo : ButtonsSeen::Controller;
+    if (startup.load() == Startup::Done && buttonsSeen.load() < seen) {
+        buttonsSeen.store(seen);
+        log(isCombo ? "[ol] the buttons that open the menu were pressed" : "[ol] controller read");
+    }
+}
+
 /* The tick and the render hook run on different threads and may both get here first. The one that
  * wins starts the core; the other skips its frames until that is done. */
 bool ensureStarted() {
@@ -399,6 +415,7 @@ void startCore(const Host *host) {
     pad.combo.store(0);
     pad.comboPresses.store(0);
     timesOpened = 0;
+    buttonsSeen.store(ButtonsSeen::Nothing);
     menuOpen.store(false);
     menuButtons.store(navigationButtons);
     renderSeen.store(false);
@@ -475,6 +492,7 @@ void ol_core_sound(void *sound, bool hasSamples) {
 }
 
 PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, int8_t rightY) {
+    noteButtons(held);
     const uint32_t previous = pad.held.exchange(held);
     pad.pressed.fetchOr(held & ~previous);
     pad.reads.store(pad.reads.load() + 1);
