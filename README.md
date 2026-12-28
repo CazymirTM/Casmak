@@ -4,7 +4,7 @@
 
 An in-game menu for GTA VI story mode on a jailbroken PS5, by CeZeY22.
 
-Casmak is built on [OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu) v0.5.0 (the full menu) by
+Casmak is built on [OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu) v0.5.1 (the full menu) by
 James St-Pierre and its contributors. They made the features of the menu. Casmak adds:
 
 - its own name, banner and blue and white theme
@@ -19,7 +19,7 @@ James St-Pierre and its contributors. They made the features of the menu. Casmak
 | | |
 |---|---|
 | Game IDs | `PPSA01547`, `PPSA38500`, `PPSA29660` |
-| Game versions | `01.002.001` (not `PPSA29660`) and `01.003.001` |
+| Game versions | `01.002.001` (not `PPSA29660`), `01.003.001` and `01.003.002` |
 | Other versions | only when the code is the same; the menu checks this first and changes nothing if it is not |
 | Tested by us | firmware 14.42, a copy that calls itself `01.003.002`, with FGNG from Kacper's ViceTuner fork |
 
