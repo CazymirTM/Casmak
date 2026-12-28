@@ -101,12 +101,11 @@ void checkCode(GameCheck &check) {
     const auto slot = game.process.read<uint64_t>(slotAddress);
     const bool isStubGood = stub && isImportStub(*stub, stubAddress, slotAddress);
     const bool isSlotGood = slot && isImportLoaded(*slot, game.base, stubAddress);
-    const bool isPadLoaded = game.process.libraryFunction("libScePad.sprx", "scePadReadState", "YndgXqQVV7c") != 0;
 
     check.state = matched == total && isStubGood && isSlotGood ? GameState::Ready : GameState::NotReady;
     check.detail = join(game.title, " ", game.build->version, ", pid ", game.process.id(), ", base ", Hex{game.base},
                         ": natives ", matched, "/", total, ", controller stub ", isStubGood ? "ok" : "MISMATCH",
-                        ", slot ", isSlotGood ? "ok" : "not ready", isPadLoaded ? "" : " (scePadReadState not found)");
+                        ", slot ", isSlotGood ? "ok" : "not ready");
 }
 
 /* The same without reading any code. This sees less, so when the version is not a known one, a part of the routines has
