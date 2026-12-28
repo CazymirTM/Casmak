@@ -226,6 +226,49 @@ TEST(holdsAFrozenVehicleInPlace) {
     CHECK_EQUAL(SetVelocity::count, 0);
 }
 
+TEST(theFreeCameraHoldsAVehicleInPlace) {
+    constexpr const char *freeCam = "Free cam (Square: land there)";
+    static constexpr Vec3 north = {.y = 1.0F};
+    static Vec3 place;
+    place = fake::playerPosition;
+    openPage("Extras");
+    Move::use();
+    Freeze::use();
+    test::put(addresses::cameraForward, &north);
+    test::putRest(
+        needs<menu::natives::cameraCreate, menu::natives::cameraDestroy, menu::natives::cameraRender,
+              menu::natives::cameraActivate, menu::natives::cameraSetPosition, menu::natives::cameraSetRotation,
+              natives::cameraPosition, natives::entitySpin, natives::entityVelocity, Player::teleportNeeds>);
+    test::put(
+        natives::entityPosition, +[](NativeContext *context) { std::memcpy(context->result, &place, sizeof place); });
+    press(buttons::circle, 2);
+    CHECK(test::choose("Misc Menu"));
+    CHECK(test::choose("View & Camera"));
+    CHECK(test::choose("Camera"));
+    SetVelocity::count = 0;
+    CHECK(test::choose(freeCam));
+    test::frame();
+    CHECK_EQUAL(Freeze::args[2].u, 1);
+    CHECK(Freeze::argument<Handle>(0) == Cars::handle(own)); /* and not the player in it */
+    CHECK_EQUAL(Move::count, 0);
+    CHECK(SetVelocity::count > 0);
+
+    place.x += 0.1F; /* it rolls on */
+    test::frame();
+    CHECK_EQUAL(Move::count, 1);
+    CHECK_EQUAL(Move::argument<Vec3>(2).x, fake::playerPosition.x);
+
+    CHECK(test::choose(freeCam));
+    CHECK_EQUAL(Freeze::args[2].u, 0);
+    CHECK(Freeze::argument<Handle>(0) == Cars::handle(own));
+    const int32_t moves = Move::count;
+    SetVelocity::count = 0;
+    place.x += 0.1F;
+    test::frame();
+    CHECK_EQUAL(Move::count, moves);
+    CHECK_EQUAL(SetVelocity::count, 0);
+}
+
 TEST(firesAMachineGun) {
     constexpr int32_t weaponPlace = 6;
     openPage("Extras");

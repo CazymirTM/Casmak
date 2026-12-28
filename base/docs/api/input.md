@@ -25,7 +25,8 @@ either. The game keeps the sticks and all other buttons.
 `hideWhileHeld(buttons::r3, buttons::padUp)` keeps a button of your own from the game while another one is held.
 `slowRightStick(0.5F)` lets the game see the right stick moved half as far in this frame, such as near something that
 the player wants to look at. Small movements stay as they are. `pretendRightStick({.x = 60})` lets the game see the
-stick there in this frame, wherever the player holds it.
+stick there in this frame, wherever the player holds it. `takeController()` keeps all of it from the game in this frame
+but for Options, such as while the player flies a camera of yours.
 
 ## Typing a text
 

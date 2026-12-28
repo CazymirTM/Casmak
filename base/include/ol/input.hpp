@@ -61,4 +61,9 @@ void slowRightStick(float part);
  * short movement now and then keeps the game from switching to its own idle camera. */
 void pretendRightStick(Stick stick);
 
+/* The game sees a controller that nobody touches in this frame, but for Options, so that it can still be paused. For
+ * something of yours that the player steers with all of it. padInput() has the real one, and pretendRightStick works.
+ */
+void takeController();
+
 } // namespace ol

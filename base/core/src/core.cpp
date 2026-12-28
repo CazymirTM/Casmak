@@ -37,6 +37,11 @@ struct Sticks {
 
 constexpr float wholeStick = 1.0F;
 
+constexpr uint32_t allButOptions = buttons::l3 | buttons::r3 | buttons::padUp | buttons::padRight | buttons::padDown |
+                                   buttons::padLeft | buttons::l2 | buttons::r2 | buttons::l1 | buttons::r1 |
+                                   buttons::triangle | buttons::circle | buttons::cross | buttons::square |
+                                   buttons::touchpad;
+
 struct HideRule {
     uint32_t holder = 0;
     uint32_t hidden = 0;
@@ -51,6 +56,7 @@ struct PadState {
     Atomic<HideRule> hideRule;
     Atomic<float> rightStickPart{wholeStick}; /* that the game sees */
     Atomic<Stick> pretendedStick;             /* that it sees instead of the right one, if any */
+    Atomic<bool> isTaken;                     /* whether it sees nothing else of the controller */
     Atomic<int32_t> readsSinceTick;
     Atomic<uint32_t> wheelCombo;   /* which opens the quick wheel, or 0 */
     Atomic<uint32_t> wheelButtons; /* that it uses while it is open */
@@ -85,6 +91,7 @@ int32_t lastFrameCount;
 uint32_t timesOpened;
 float nextStickPart = wholeStick; /* what the features want in this frame */
 Stick nextPretendedStick;
+bool nextTaken;
 uint32_t frames;
 bool greeted;
 bool featuresReady;
@@ -158,7 +165,7 @@ void runFeatures() {
 }
 
 /* `part` is how much of a movement of the right stick the game sees. */
-PadAnswer answerPad(uint32_t hidden, Stick right, float part) {
+PadAnswer answerPad(uint32_t hidden, Stick left, Stick right, float part) {
     constexpr float untouched = 40.0F;
     constexpr float middle = 128.0F;
     const Vec3 way = {.x = static_cast<float>(right.x), .y = static_cast<float>(right.y)};
@@ -166,6 +173,8 @@ PadAnswer answerPad(uint32_t hidden, Stick right, float part) {
     const float shown = length > untouched ? (untouched + ((length - untouched) * part)) / length : 1.0F;
     return {
         .hidden = hidden,
+        .leftX = static_cast<uint8_t>(128 + left.x),
+        .leftY = static_cast<uint8_t>(128 + left.y),
         .rightX = static_cast<uint8_t>(middle + (way.x * shown)),
         .rightY = static_cast<uint8_t>(middle + (way.y * shown)),
     };
@@ -340,6 +349,7 @@ void runFrame() {
     const bool usedHotkey = updateHotkeys(canShow);
     nextStickPart = wholeStick;
     nextPretendedStick = {};
+    nextTaken = false;
     const Input all = input;
     if (navigation.isOpen()) {
         input = withoutButtons(input, navigation.usedButtons());
@@ -348,6 +358,7 @@ void runFrame() {
     input = all;
     pad.rightStickPart.store(nextStickPart);
     pad.pretendedStick.store(nextPretendedStick);
+    pad.isTaken.store(nextTaken);
     pad.readsSinceTick.store(0);
 
     const bool closedByPlayer = updateNavigation(canShow);
@@ -433,6 +444,10 @@ void pretendRightStick(Stick stick) {
     nextPretendedStick = stick;
 }
 
+void takeController() {
+    nextTaken = true;
+}
+
 void startCore(const Host *host) {
     activeHost = host;
     lastFrameCount = -1;
@@ -445,6 +460,7 @@ void startCore(const Host *host) {
     pad.hideRule.store({});
     pad.rightStickPart.store(wholeStick);
     pad.pretendedStick.store({});
+    pad.isTaken.store(false);
     pad.readsSinceTick.store(0);
     pad.wheelCombo.store(0);
     pad.wheelButtons.store(0);
@@ -544,13 +560,14 @@ PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, 
     if (const uint32_t opens = pad.combo.load(); opens != 0 && (held & opens) == opens && (previous & opens) != opens) {
         pad.comboPresses.store(pad.comboPresses.load() + 1);
     }
+    const Stick left = {.x = leftX, .y = leftY};
     const Stick right = {.x = rightX, .y = rightY};
-    pad.sticks.store({.left = {.x = leftX, .y = leftY}, .right = right});
+    pad.sticks.store({.left = left, .right = right});
 
     if (isGamePaused()) {
         pad.pressed.store(0); /* they were for the pause menu */
         pad.hidden.store(0);
-        return answerPad(0, right, wholeStick);
+        return answerPad(0, left, right, wholeStick);
     }
 
     uint32_t hidden = pad.hidden.load();
@@ -574,22 +591,29 @@ PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, 
     if (const HideRule rule = pad.hideRule.load(); (held & rule.holder) != 0) {
         hidden |= rule.hidden;
     }
+    /* Without frames, such as while the game loads, nobody would give the sticks back. */
+    constexpr int32_t mostReads = 60;
+    const int32_t reads = pad.readsSinceTick.load();
+    const bool hasFrames = reads < mostReads;
+    const bool isTaken = hasFrames && pad.isTaken.load();
+    if (isTaken) {
+        hidden |= allButOptions;
+    }
     /* A hidden button stays hidden until it is released, so that the game does not see the press that
      * closes the menu. */
     pad.hidden.store(hidden & held);
-
-    /* Without frames, such as while the game loads, nobody would give the stick back. */
-    constexpr int32_t mostReads = 60;
-    const int32_t reads = pad.readsSinceTick.load();
-    if (reads >= mostReads) {
-        return answerPad(hidden, right, wholeStick);
+    if (!hasFrames) {
+        return answerPad(hidden, left, right, wholeStick);
     }
     pad.readsSinceTick.store(reads + 1);
     if (const Stick pretended = pad.pretendedStick.load(); pretended.x != 0 || pretended.y != 0) {
-        return answerPad(hidden, pretended, wholeStick);
+        return answerPad(hidden, isTaken ? Stick{} : left, pretended, wholeStick);
     }
-    return pad.wheelStick.load() ? answerPad(hidden, {}, wholeStick)
-                                 : answerPad(hidden, right, pad.rightStickPart.load());
+    if (isTaken) {
+        return answerPad(hidden, {}, {}, wholeStick);
+    }
+    return pad.wheelStick.load() ? answerPad(hidden, left, {}, wholeStick)
+                                 : answerPad(hidden, left, right, pad.rightStickPart.load());
 }
 }
 

@@ -295,10 +295,10 @@ void startJumper() {
 
 TEST(noClipWaitsForTheFreeCamera) {
     openMovement();
-    test::putRest(
-        needs<menu::natives::cameraCreate, menu::natives::cameraDestroy, menu::natives::cameraRender,
-              menu::natives::cameraActivate, menu::natives::cameraSetPosition, menu::natives::cameraSetRotation,
-              natives::sceneFocus, natives::cameraPosition, Player::teleportNeeds>);
+    test::putRest(needs<menu::natives::cameraCreate, menu::natives::cameraDestroy, menu::natives::cameraRender,
+                        menu::natives::cameraActivate, menu::natives::cameraSetPosition,
+                        menu::natives::cameraSetRotation, natives::sceneFocus, natives::cameraPosition,
+                        natives::entitySpin, Entity::velocityNeeds, Player::teleportNeeds>);
     CHECK(test::choose(noClip));
     for (int32_t i = 0; i < 2; i++) {
         test::press(buttons::circle);
@@ -320,6 +320,39 @@ TEST(noClipWaitsForTheFreeCamera) {
     CHECK(test::choose("Self Menu"));
     CHECK(test::choose("Movement"));
     CHECK(test::choose(noClip));
+}
+
+TEST(theFreeCameraHasTheWholeController) {
+    constexpr const char *freeCam = "Free cam (Square: land there)";
+    constexpr uint32_t mostButtons = buttons::l2 | buttons::r2 | buttons::l3 | buttons::r1;
+    openMovement();
+    test::putRest(needs<menu::natives::cameraCreate, menu::natives::cameraDestroy, menu::natives::cameraRender,
+                        menu::natives::cameraActivate, menu::natives::cameraSetPosition,
+                        menu::natives::cameraSetRotation, natives::sceneFocus, natives::cameraPosition,
+                        natives::entitySpin, Entity::velocityNeeds, Player::teleportNeeds>);
+    for (int32_t i = 0; i < 2; i++) {
+        test::press(buttons::circle);
+    }
+    CHECK(test::choose("Misc Menu"));
+    CHECK(test::choose("View & Camera"));
+    CHECK(test::choose("Camera"));
+    CHECK(test::choose(freeCam));
+    CHECK_EQUAL(Freeze::args[2].u, 1);
+
+    test::game.leftStick = {.x = 100, .y = -120};
+    test::frames(2);
+    CHECK_EQUAL(test::game.seenLeftStick.x, 0); /* the player does not walk */
+    CHECK_EQUAL(test::game.seenLeftStick.y, 0);
+    CHECK_EQUAL(padInput().leftStick.y, -120); /* and the camera flies */
+    CHECK_EQUAL(test::frame(mostButtons | buttons::options) & (mostButtons | buttons::options), mostButtons);
+    test::frame();
+
+    CHECK(test::choose(freeCam));
+    CHECK_EQUAL(Freeze::args[2].u, 0);
+    test::frames(2);
+    CHECK_EQUAL(test::game.seenLeftStick.x, 100);
+    CHECK_EQUAL(test::game.seenLeftStick.y, -120);
+    CHECK_EQUAL(test::frame(buttons::l2) & buttons::l2, 0);
 }
 
 /* --- The speed of the player ----------------------------------------------------------------- */

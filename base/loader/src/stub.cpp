@@ -97,11 +97,20 @@ MachineCode padTrampoline(uint64_t previous, uint64_t corePad) {
     code.bytes({0x44, 0x0f, 0xb6, 0x43, 0x07}); /* movzx r8d, byte [rbx+7] */
     code.bytes({0x41, 0x83, 0xe8, 0x80});       /* sub r8d, 0x80 */
     code.call(corePad);
-    code.bytes({0x89, 0xc1});             /* mov ecx, eax */
-    code.bytes({0xf7, 0xd1});             /* not ecx */
-    code.bytes({0x21, 0x0b});             /* and [rbx], ecx (hides these buttons from the game) */
+    code.bytes({0x89, 0xc1}); /* mov ecx, eax */
+    code.bytes({0xf7, 0xd1}); /* not ecx */
+    code.bytes({0x21, 0x0b}); /* and [rbx], ecx (hides these buttons from the game) */
+    /* How far L2 and R2 are pulled is there once more. The game must not see that of a hidden one either. */
+    code.bytes({0xf6, 0xc5, 0x01}); /* test ch, 1 (L2) */
+    const CodeWriter::Jump showsL2 = code.jumpIfNotZero();
+    code.bytes({0xc6, 0x43, 0x08, 0x00}); /* mov byte [rbx+8], 0 */
+    code.land(showsL2);
+    code.bytes({0xf6, 0xc5, 0x02}); /* test ch, 2 (R2) */
+    const CodeWriter::Jump showsR2 = code.jumpIfNotZero();
+    code.bytes({0xc6, 0x43, 0x09, 0x00}); /* mov byte [rbx+9], 0 */
+    code.land(showsR2);
     code.bytes({0x48, 0xc1, 0xe8, 0x20}); /* shr rax, 32 */
-    code.bytes({0x66, 0x89, 0x43, 0x06}); /* mov [rbx+6], ax (the right stick) */
+    code.bytes({0x89, 0x43, 0x04});       /* mov [rbx+4], eax (both sticks) */
 
     code.land(failed);
     code.bytes({0x44, 0x89, 0xe8}); /* mov eax, r13d */

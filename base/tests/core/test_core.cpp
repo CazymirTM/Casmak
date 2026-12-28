@@ -258,6 +258,46 @@ TEST(theGameSeesAPretendedStick) {
     CHECK_EQUAL(test::game.seenStick.y, 90);
 }
 
+TEST(aFeatureTakesTheController) {
+    constexpr uint32_t both = buttons::r2 | buttons::options;
+    test::start();
+    test::game.leftStick = {.x = -128, .y = 127};
+    test::game.rightStick = {.x = 50, .y = 90};
+    test::onFrame = [] { takeController(); };
+    test::frame();
+    CHECK_EQUAL(test::frame(both) & both, buttons::r2); /* Options still pauses the game */
+    CHECK_EQUAL(test::game.seenLeftStick.x, 0);
+    CHECK_EQUAL(test::game.seenLeftStick.y, 0);
+    CHECK_EQUAL(test::game.seenStick.y, 0);
+    CHECK_EQUAL(padInput().leftStick.x, -128);
+    CHECK(padInput().isHeld(buttons::r2));
+
+    test::onFrame = [] {
+        takeController();
+        pretendRightStick({.x = 60});
+    };
+    test::frames(2);
+    CHECK_EQUAL(test::game.seenLeftStick.x, 0);
+    CHECK_EQUAL(test::game.seenStick.x, 60);
+
+    PadAnswer answer = {};
+    for (int32_t i = 0; i < 61; i++) { /* the game loads, without frames */
+        answer = ol_core_pad(buttons::cross, 90, 0, 0, 0);
+    }
+    CHECK_EQUAL(answer.leftX, 90 + 128);
+
+    test::onFrame = [] { takeController(); };
+    test::frame(buttons::r2);
+    test::frame(buttons::r2);
+    test::onFrame = nullptr;
+    test::frame(buttons::r2);
+    CHECK_EQUAL(test::frame(buttons::r2), buttons::r2); /* until it is released */
+    test::frame();
+    CHECK_EQUAL(test::frame(buttons::r2), 0);
+    CHECK_EQUAL(test::game.seenLeftStick.x, -128);
+    CHECK_EQUAL(test::game.seenLeftStick.y, 127);
+}
+
 TEST(aTickInsideATickIsIgnored) {
     static uint32_t framesInside;
     test::start();

@@ -76,6 +76,8 @@ class ViewChanger {
             stayAwake();
         }
         if (shown_ == View::Free) {
+            takeController(); /* a frozen player still walks and shoots */
+            hold();
             fly();
         } else if (shown_ == View::Orbit) {
             circle();
@@ -120,7 +122,8 @@ class ViewChanger {
             zoom_ = 0.0F;
             freeze(player);
         } else {
-            freeze(player);
+            const Vehicle vehicle = player.vehicle();
+            freeze(vehicle ? Entity(vehicle) : Entity(player));
         }
         camera_.show();
     }
@@ -136,9 +139,27 @@ class ViewChanger {
         }
     }
 
-    void freeze(const Player &player) {
-        player.setFrozen(true);
-        frozen_ = player;
+    void freeze(const Entity &entity) {
+        entity.setFrozen(true);
+        frozen_ = entity;
+        heldAt_ = entity.position();
+    }
+
+    /* The game's own freeze does nothing to a vehicle with a driver in it, which would roll on. */
+    void hold() {
+        constexpr float drift = 0.02F; /* metres that nobody sees */
+        constexpr float jump = 1.0F;   /* a teleport */
+        if (frozen_.kind() != EntityKind::Vehicle) {
+            return;
+        }
+        const float moved = frozen_.distanceTo(heldAt_);
+        if (moved > jump) {
+            heldAt_ = frozen_.position();
+        } else if (moved > drift) {
+            frozen_.setPosition(heldAt_);
+        }
+        frozen_.setVelocity({});
+        frozen_.setSpin(0.0F, 0.0F, 0.0F);
     }
 
     void close() {
@@ -242,7 +263,8 @@ class ViewChanger {
     float pitch_ = 0.0F;
     float yaw_ = 0.0F;
     float zoom_ = 0.0F; /* 0 to 1 */
-    Player frozen_;
+    Entity frozen_;     /* the player, or what they sit in */
+    Vec3 heldAt_;
     View shown_ = View::None;
 };
 
@@ -278,7 +300,8 @@ constexpr Setting settings[] = {
 constexpr Item items[] = {
     Toggle("Free cam (Square: land there)", freeCam)
         .onChange(chooseView)
-        .needs(needs<cameraNeeds, menu::natives::cameraSetRotation, natives::sceneFocus, Player::teleportNeeds>)
+        .needs(needs<cameraNeeds, menu::natives::cameraSetRotation, natives::sceneFocus, Player::teleportNeeds,
+                     natives::entityMove, natives::entitySpin, Entity::velocityNeeds>)
         .about("Left stick moves, right stick turns, R1 up, L1 down, L3 fast; you stay"),
     Toggle("Top-down cam", topDown)
         .onChange(chooseView)
