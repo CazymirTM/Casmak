@@ -306,12 +306,17 @@ void throwAll() {
 
 bool sinking;
 
-/* Holds the player down on the sea floor, with air for as long as they want. */
+/* Air for as long as they want. Infinite breath sets the same, and repeats it by itself. */
+EntitySwitch air(sinking, [](const Entity &player, bool on) {
+    constexpr float breathSeconds = 1000.0F;
+    constexpr float normal = -1.0F;
+    menu::natives::pedMaxBreath.call(player, on ? breathSeconds : normal);
+});
+
+/* Holds the player down on the sea floor. */
 void sink(const Player &player) {
     constexpr float speed = 12.0F; /* metres per second */
-    constexpr float breathSeconds = 1000.0F;
     if (menu::natives::pedSwimming.call<bool>(player)) {
-        menu::natives::pedMaxBreath.call(player, breathSeconds);
         player.moveBy({.z = -speed * frameSeconds()});
     }
 }
@@ -337,6 +342,7 @@ void frame() {
         walk(player);
     }
     smash.update(player);
+    air.update(player);
     if (sinking) {
         sink(player);
     }

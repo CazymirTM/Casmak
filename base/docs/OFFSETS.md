@@ -39,7 +39,8 @@ Names from `base/offsets` are in `ol::natives` and so on. You can use those too.
   uses it to check the address before touching the game. See [NATIVES.md](NATIVES.md).
 
 An entry may be missing from some versions of your files. The build says so, `isKnown()` returns false
-there, and items that list it in `needs` are greyed out. The base files must all have the same entries.
+there, and items that list it in `needs` are greyed out. The base files must all have the same
+entries. One whose address is not known in a version has `null` there, and `isKnown()` returns false too.
 
 ## Supporting another game version
 

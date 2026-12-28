@@ -259,7 +259,6 @@
     "recoil_on": { "address": "0xdb96945", "note": "whether shots move the aim; 1 all the time" },
     "camera_shakes": { "address": "0xc986260", "note": "pointer to the files with them" },
     "entity_prompts": { "address": "0x4012e0", "note": "from an entity id to how it can be used, or 0" },
-    "map_mark_remove": { "address": "0x2951590", "note": "removes something from the script that made it; marks are kind 16" },
     "explosion_kinds": { "address": "0xdb455f0", "note": "pointer to them, and then their count" },
     "weapon_find": { "address": "0x1ed7be0", "note": "from a weapon to its item, or 0" },
     "projectiles": { "address": "0xdc27178", "note": "pointer to the list of what flies after a shot or throw" },

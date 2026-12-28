@@ -29,10 +29,15 @@ void keepThin(const Player &player) {
 
 void flash(const Player &player) {
     constexpr uint32_t flashFrames = 8;
-    static bool isHidden;
-    if (flashing ? frameNumber() % flashFrames == 0 : isHidden) {
-        isHidden = !isHidden;
-        player.setVisible(!isHidden);
+    static Player hidden;
+    if (hidden.handle() && (hidden != player || !flashing)) {
+        hidden.setVisible(true);
+        hidden = {};
+    }
+    if (flashing && frameNumber() % flashFrames == 0) {
+        const bool hides = !hidden.handle();
+        player.setVisible(!hides);
+        hidden = hides ? player : Player();
     }
 }
 

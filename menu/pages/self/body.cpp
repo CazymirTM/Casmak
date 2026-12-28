@@ -293,7 +293,9 @@ bool noRagdoll;
 void bracePlayer() {
     isBraced = true;
     bracedAt = frameNumber();
-    menu::natives::pedCanRagdoll.call(Player::current(), false);
+    if (!isSteady) {
+        menu::natives::pedCanRagdoll.call(Player::current(), false);
+    }
 }
 
 void cleanPlayer() {

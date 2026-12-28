@@ -371,7 +371,7 @@ TEST(anEffectGoesOnUntilItIsNotWanted) {
     using Load = test::Recorded<natives::particlesLoad>;
     using Use = test::Recorded<natives::particlesUse>;
     using Loop = test::Recorded<natives::particleLoop>;
-    using Stop = test::Recorded<natives::particleStop>;
+    using Remove = test::Recorded<natives::particleRemove>;
     using Exists = test::Recorded<natives::particleExists>;
     const Particle smoke = {.effect = 11, .file = 22};
     const Entity entity = Entities::entity(0);
@@ -381,7 +381,7 @@ TEST(anEffectGoesOnUntilItIsNotWanted) {
     Load::use();
     Use::use();
     Loop::use();
-    Stop::use();
+    Remove::use();
     Exists::use();
     Loop::result = 5;
     Exists::result = 1;
@@ -394,5 +394,74 @@ TEST(anEffectGoesOnUntilItIsNotWanted) {
     CHECK_EQUAL(Loop::count, 1);
     CHECK_EQUAL(Loop::args[0].u, 11);
     loop.update(nullptr, entity, 1.0F, 0);
-    CHECK_EQUAL(Stop::args[0].u, 5);
+    CHECK_EQUAL(Remove::args[0].u, 5);
+}
+
+namespace {
+
+using Stop = test::Recorded<natives::particleStop>;
+using Remove = test::Recorded<natives::particleRemove>;
+using Exists = test::Recorded<natives::particleExists>;
+
+void startEffects() {
+    start();
+    test::frames(40); /* until the player can play */
+    Stop::use();
+    Remove::use();
+    Exists::use();
+}
+
+} // namespace
+
+TEST(onlyRealEffectsAreStopped) {
+    startEffects();
+    stopParticle(0);
+    stopParticle(-1);
+    CHECK_EQUAL(Remove::count, 0);
+    stopParticle(5);
+    CHECK_EQUAL(Remove::count, 1);
+    CHECK_EQUAL(Remove::args[0].u, 5);
+    CHECK_EQUAL(Stop::count, 0);
+}
+
+TEST(anEffectIsRemovedFromAnyScriptWithTheLock) {
+    static int32_t depth;
+    static uint32_t removed;
+    startEffects();
+    depth = 0;
+    removed = 0;
+    test::put(addresses::lockEnter, +[](uintptr_t /*lock*/) { depth++; });
+    test::put(addresses::lockLeave, +[](uintptr_t /*lock*/) { depth--; });
+    test::put(
+        addresses::scriptItemRemove, +[](ScriptItem kind, uint32_t number) {
+            CHECK(kind == ScriptItem::Effect);
+            CHECK_EQUAL(Remove::count, 1); /* which says how it ends */
+            CHECK_EQUAL(depth, 1);
+            removed = number;
+        });
+    stopParticle(5);
+    CHECK_EQUAL(removed, 5U);
+    CHECK_EQUAL(depth, 0);
+}
+
+TEST(anEffectEndsWithItsEntity) {
+    using Loop = test::Recorded<natives::particleLoop>;
+    using Loaded = test::Recorded<natives::particlesLoaded>;
+    const Particle smoke = {.effect = 11, .file = 22};
+    static bool isGone;
+    ParticleLoop loop;
+    startEffects();
+    Loaded::use();
+    Loop::use();
+    Loaded::result = 1;
+    Loop::result = 5;
+    Exists::result = 1;
+    isGone = false;
+    test::put(addresses::entityObject, +[](const Handle *entity) { return isGone ? 0 : fake::entityObject(entity); });
+    loop.update(&smoke, Player::current(), 1.0F, 0);
+    CHECK_EQUAL(Loop::count, 1);
+    isGone = true;
+    loop.update(&smoke, Player::current(), 1.0F, 0);
+    CHECK_EQUAL(Remove::args[0].u, 5);
+    test::put(addresses::entityObject, fake::entityObject);
 }

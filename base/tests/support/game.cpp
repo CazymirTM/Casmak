@@ -6,6 +6,7 @@
 #include "core/play.hpp"
 #include "core/view.hpp"
 #include "ol/game.hpp"
+#include "ol/script_items.hpp"
 
 #include <cstring>
 
@@ -78,8 +79,18 @@ void putOffsets() {
 } // namespace
 
 void putRest(const OffsetId *needs) {
+    /* These are called as functions and not as natives. */
+    const auto putFunction = [](OffsetId id, auto *function) {
+        if (!id.isKnown()) {
+            put(id, function);
+        }
+    };
     for (; needs->index != 0; needs++) {
-        if (!needs->isKnown()) {
+        if (needs->index == addresses::lockEnter.index || needs->index == addresses::lockLeave.index) {
+            putFunction(*needs, +[](uintptr_t /*lock*/) {});
+        } else if (needs->index == addresses::scriptItemRemove.index) {
+            putFunction(*needs, +[](ScriptItem /*kind*/, uint32_t /*number*/) {});
+        } else if (!needs->isKnown()) {
             put(*needs, +[](NativeContext * /*context*/) {});
         }
     }

@@ -65,6 +65,61 @@ TEST(godModeAppliesAndLifts) {
     CHECK_EQUAL(Invincible::count, count);
 }
 
+TEST(freezesThePlayerOnlyOnFoot) {
+    using Freeze = test::Recorded<natives::entityFreeze>;
+    openSelf();
+    Freeze::use();
+    test::putRest(needs<natives::entityMove>);
+    CHECK(test::choose("Abilities"));
+    CHECK(test::choose("Freeze position"));
+    CHECK_EQUAL(Freeze::args[2].u, 1);
+    test::put(
+        natives::pedVehicle, +[](NativeContext *context) {
+            context->result[0].u = fake::player.lo; /* anything that is there */
+            context->result[1].u = fake::player.hi;
+        });
+    test::frame();
+    CHECK_EQUAL(Freeze::args[2].u, 0);
+    CHECK(test::choose("Freeze position"));
+}
+
+TEST(showsTheBodyThatWasHidden) {
+    using Visible = test::Recorded<natives::entityVisible>;
+    openSelf();
+    Visible::use();
+    CHECK(test::choose("Abilities"));
+    CHECK(test::choose("Body, look, sound"));
+    CHECK(test::choose("Flash invisibility"));
+    test::frames(8);
+    while (Visible::args[2].u != 0) {
+        test::frame();
+    }
+    test::put(
+        natives::playerHandle, +[](NativeContext *context) {
+            context->result[0].u = fake::player.lo + 1; /* another body */
+            context->result[1].u = fake::player.hi;
+        });
+    test::frame();
+    CHECK_EQUAL(Visible::args[0].u, fake::player.lo);
+    CHECK_EQUAL(Visible::args[2].u, 1);
+    test::put(natives::playerHandle, fake::playerHandle);
+    CHECK(test::choose("Flash invisibility"));
+    CHECK_EQUAL(Visible::args[2].u, 1);
+}
+
+TEST(givesTheBreathBackAfterSinking) {
+    using Breath = test::Recorded<menu::natives::pedMaxBreath>;
+    openSelf();
+    Breath::use();
+    test::putRest(needs<Entity::moveNeeds, menu::natives::pedSwimming>);
+    CHECK(test::choose("Abilities"));
+    CHECK(test::choose("Walk on water / air, flight"));
+    CHECK(test::choose("Sink in water (infinite breath)"));
+    CHECK_EQUAL(Breath::args[2].f, 1000.0F);
+    CHECK(test::choose("Sink in water (infinite breath)"));
+    CHECK_EQUAL(Breath::args[2].f, -1.0F);
+}
+
 TEST(healsToTheMaximum) {
     openSelf();
     CHECK(test::choose("Full heal"));

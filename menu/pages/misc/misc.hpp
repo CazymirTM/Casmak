@@ -58,6 +58,9 @@ inline constexpr auto cameraNeeds =
 /* Looks at the player from the front. The right stick turns and zooms. */
 extern bool wardrobeCam;
 
+/* Whether the sticks move a camera while the player is held still. */
+bool isCameraSteered();
+
 inline constexpr ol::Item wardrobeCamItem =
     ol::Toggle("Wardrobe cam (right stick)", wardrobeCam)
         .onChange(chooseView)

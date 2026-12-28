@@ -113,18 +113,21 @@ void driveAt(const Vehicle &vehicle, float height) {
     vehicle.setSpin(-nose.z, vehicle.right().z, -turn);
 }
 
-/* Keeps the height it had when it started, or floats on top of water. Returns false for a normal drive. */
+/* Keeps the height it had when it started, which is again after a pause or a flight, or floats on top of water. Returns
+ * false for a normal drive. */
 bool driveWithoutGround(const Vehicle &vehicle) {
     constexpr float waterReach = 1.2F;  /* above the water: higher is on a bridge or in the air */
     constexpr float floatHeight = 0.6F; /* of the middle of the vehicle */
     static Vehicle inAir;
     static float startHeight;
+    static uint32_t drivenAt; /* frame */
     const Vec3 position = vehicle.position();
     if (airDrive) {
-        if (vehicle != inAir) {
+        if (vehicle != inAir || frameNumber() - drivenAt > 1) {
             startHeight = position.z;
             inAir = vehicle;
         }
+        drivenAt = frameNumber();
         driveAt(vehicle, startHeight + static_cast<float>(lift));
         return true;
     }

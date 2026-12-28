@@ -204,7 +204,8 @@ void openWantedNear(uint64_t group) {
     test::put(values::entityCell, cellField);
     test::put(natives::entityHealth, +[](NativeContext *context) { context->result[0].u = 100; });
     test::put(
-        menu::addresses::mapMarkRemove, +[](int32_t /*kind*/, uint32_t mark) {
+        addresses::scriptItemRemove, +[](ScriptItem kind, uint32_t mark) {
+            CHECK(kind == ScriptItem::MapMark);
             CHECK_EQUAL(mapLockDepth, 1);
             removedMark = mark;
         });

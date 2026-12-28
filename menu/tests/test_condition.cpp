@@ -94,6 +94,16 @@ TEST(burnsWithoutHarmButNotInACar) {
     Burning::result = 0;
 }
 
+TEST(theFireLeavesGodModeOn) {
+    openPage("Wet, wounded, on fire", "god_mode=1\n");
+    CHECK(test::choose("On fire, without harm"));
+    CHECK_EQUAL(DamageScale::args[2].u, 8);
+    CHECK_EQUAL(DamageScale::args[3].f, 0.0F);
+    CHECK(test::choose("On fire, without harm"));
+    CHECK_EQUAL(DamageScale::args[2].u, 8);
+    CHECK_EQUAL(DamageScale::args[3].f, 0.0F);
+}
+
 TEST(keepsClothesWetUntilTheyShouldDry) {
     openPage("Wet, wounded, on fire");
     CHECK(test::select("Wet clothes"));

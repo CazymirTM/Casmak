@@ -1,6 +1,7 @@
 #include "self/self.hpp"
 
 #include "common/slow_motion.hpp"
+#include "misc/misc.hpp"
 
 using namespace ol;
 
@@ -37,14 +38,89 @@ Vec3 flatStick() {
     return stickDirection().horizontal().normalized();
 }
 
-/* Adds to what the animation does. */
-void runFaster(const Player &player) {
-    constexpr float fasterThanWalking = 3.0F; /* metres per second */
-    const Vec3 velocity = player.velocity();
-    if (velocity.horizontalLength() >= fasterThanWalking) {
-        player.moveBy(velocity * (static_cast<float>(runSpeed + 1) * frameSeconds()));
-    }
+/* Whether they lie or fall without control. */
+bool isDown(const Player &player) {
+    return (menu::natives::pedIsDown.call<uint32_t>(player) & 1U) != 0;
 }
+
+/* The next value on the way to another one, at most this much closer. */
+float towards(float value, float target, float step) {
+    return value + clamp(target - value, -step, step);
+}
+
+bool isJumping(const Player &player) {
+    return menu::natives::pedJumping.call<bool>(player);
+}
+
+constexpr float onGround = 1.3F; /* metres from the middle of the player, at most */
+
+/* Whether something carries the player: the ground, or the roof of a car, which does not count for the height. */
+bool isStanding(const Player &player) {
+    if (player.height() < onGround) {
+        return true;
+    }
+    const Vec3 middle = player.position();
+    RayEnd below;
+    return castRay(middle, middle - Vec3{.z = onGround}, RayKind::Solid, player, below) && below.hit;
+}
+
+/* Adds to what the animation does. The game decides the speed of somebody on their feet anew in every frame, so this
+ * moves them a bit further instead. */
+class Run {
+  public:
+    void update(const Player &player) {
+        constexpr float fasterThanWalking = 3.0F; /* metres per second */
+        constexpr float fastest = 8.0F;           /* without this; more is a fall or a push */
+        constexpr float speedingUp = 15.0F;       /* metres per second, each second */
+        constexpr float slowingDown = 40.0F;
+        if (menu::natives::pedSwimming.call<bool>(player) || isDown(player)) {
+            stop();
+            return;
+        }
+        const Vec3 velocity = player.velocity().horizontal();
+        const float speed = velocity.length();
+        const float wanted =
+            speed >= fasterThanWalking ? clamp(speed, 0.0F, fastest) * static_cast<float>(runSpeed + 1) : 0.0F;
+        more_ = towards(more_, wanted, (wanted > more_ ? speedingUp : slowingDown) * frameSeconds());
+        if (more_ <= 0.0F || speed <= 1.0F) {
+            stop();
+            return;
+        }
+        bracePlayer();
+        const Vec3 way = velocity.normalized();
+        Vec3 step = way * (more_ * frameSeconds());
+        if (isStanding(player) && !isJumping(player)) {
+            step.z = slope(player.position(), way) * step.length();
+        }
+        if (!player.canMoveBy(step)) {
+            stop();
+            return;
+        }
+        player.slideTo(player.position() + step);
+    }
+
+    void stop() { more_ = 0.0F; }
+
+  private:
+    /* How much the ground goes up for each metre, or the player would sink into a hill or jump off it. */
+    static float slope(const Vec3 &place, const Vec3 &way) {
+        constexpr float reach = 1.0F; /* metres */
+        constexpr float steepest = 1.0F;
+        constexpr Vec3 above = {.z = 1.0F};
+        constexpr float near = 1.6F; /* the ground, not what is below a bridge or a car */
+        float here = 0.0F;
+        float there = 0.0F;
+        if (!surfaceBelow(place, here) || place.z - here > near ||
+            !surfaceBelow(place + (way * reach) + above, there)) {
+            return 0.0F;
+        }
+        return clamp((there - here) / reach, -steepest, steepest);
+    }
+
+    float more_ = 0.0F; /* metres per second */
+};
+
+Run run;
 
 /* Only where something is in the way; elsewhere the player walks as always. In a wall nothing holds the player, who
  * would be pushed back out otherwise. Many buildings are empty and have no floor, so this carries them until there is
@@ -126,10 +202,6 @@ WallWalk wallWalk;
 
 /* --- In the air ------------------------------------------------------------------------------ */
 
-bool isJumping(const Player &player) {
-    return menu::natives::pedJumping.call<bool>(player);
-}
-
 /* The jump's animation decides the speed, so this carries the player up. They fall by themselves. */
 class Rise {
   public:
@@ -187,7 +259,6 @@ class Dash {
 };
 
 void moveInAir(const Player &player) {
-    constexpr float onGround = 1.3F; /* metres */
     constexpr float jumpSpeed = 6.0F;
     static Dash dash;
     static int32_t jumps;
@@ -301,7 +372,13 @@ bool fly(const Player &player, const Vehicle &vehicle) {
 void frame() {
     const Player player = Player::current();
     const Vehicle vehicle = player.vehicle();
+    if (isCameraSteered()) { /* the free camera has the controller */
+        run.stop();
+        wallWalk.stop();
+        return;
+    }
     if (fly(player, vehicle) || !player || vehicle) {
+        run.stop();
         wallWalk.stop();
         return;
     }
@@ -309,8 +386,10 @@ void frame() {
         jumpHigher(player);
     }
     rise.update(player);
-    if (superRun && !menu::natives::pedSwimming.call<bool>(player)) {
-        runFaster(player);
+    if (superRun) {
+        run.update(player);
+    } else {
+        run.stop();
     }
     if (throughWalls) {
         wallWalk.update(player);
@@ -342,7 +421,8 @@ constexpr Setting settings[] = {
     {"wingsuit", wingsuit, false},
 };
 
-constexpr const OffsetId *runNeeds = needs<Entity::moveNeeds>;
+constexpr const OffsetId *runNeeds = needs<Entity::moveNeeds, natives::entityVelocity, menu::natives::pedSwimming,
+                                           menu::natives::pedIsDown, natives::entityHeight>;
 constexpr const OffsetId *jumpNeeds = needs<menu::natives::pedJumping, Entity::moveNeeds>;
 constexpr const OffsetId *airNeeds = needs<menu::natives::pedJumping, Entity::moveNeeds, natives::entityHeight>;
 constexpr const OffsetId *noClipNeeds = needs<natives::entityFreeze, natives::entityMove, addresses::cameraForward>;

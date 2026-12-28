@@ -44,7 +44,8 @@ void start() {
             lockDepth--;
         });
     test::put(
-        menu::addresses::mapMarkRemove, +[](int32_t /*kind*/, uint32_t number) {
+        addresses::scriptItemRemove, +[](ScriptItem kind, uint32_t number) {
+            CHECK(kind == ScriptItem::MapMark);
             CHECK_EQUAL(lockDepth, 1);
             removals++;
             lastRemoved = number;

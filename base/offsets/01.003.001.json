@@ -46,6 +46,7 @@
     "particle_place": { "uid": "0x98df1d7ac33cd18c", "address": "0x6e70390" },
     "particle_start_at": { "uid": "0xaef262dad70a4ba1", "address": "0x6e70f60" },
     "particle_stop": { "uid": "0xf774ecc4dd68f0c5", "address": "0x6e6f840" },
+    "particle_remove": { "uid": "0x863676d6ba6a670a", "address": "0x6e6f990", "note": "ends it at once, without fading" },
     "particle_exists": { "uid": "0x9e1770d5622a500a", "address": "0x6e6fb70" },
     "particle_color": { "uid": "0x9e39ef33dc678603", "address": "0x6e70530" },
     "entity_bone": { "uid": "0x3893edb145357016", "address": "0x6e8b930" },
@@ -177,6 +178,7 @@
 
     "entity_object":   { "address": "0x9c6ca0", "note": "from a handle to the object" },
     "entity_handle":   { "address": "0xb40400", "note": "from an object to its handle" },
+    "entity_slide":    { "address": "0xca9bd0", "note": "puts an object at a place and changes nothing else about it" },
     "handles":         { "address": "0xea74808", "note": "table with every handle the game gave out" },
     "handle_links":    { "address": "0xe956dc0", "note": "table that ties handles to objects" },
     "entity_lists":    { "address": "0xeab5c20", "note": "pointers to the lists of everything in the world, by kind" },
@@ -210,6 +212,7 @@
     "inventory_lock":  "0xe9d3610",
     "lock_enter":      "0x401040",
     "lock_leave":      "0x400ff0",
+    "script_item_remove": { "address": "0x284ffb0", "note": "removes something from the script that made it; effects are kind 0, marks on the map 16" },
     "no_request":      { "address": "0xdab1ca0", "note": "the number of a request that was refused" },
     "inventory_of":    { "address": "0x1e43bc0", "note": "from the id of a person to where the inventory is" },
     "vehicle_create": { "address": "0x70f8d50", "note": "queues a vehicle and returns its id, or -1" },

@@ -38,12 +38,20 @@ void shove(const Entity &vehicle) {
     }
 }
 
-void blowUpOnCrash(float speed) {
+/* The speed from before only counts for the same vehicle, and not across a pause or a teleport. */
+void blowUpOnCrash(const Vehicle &own, float speed) {
     constexpr float crash = 6.0F; /* metres per second lost within one frame */
     constexpr float distance = 9.0F;
     constexpr uint32_t framesBetween = 30;
+    static Vehicle watched;
+    static uint32_t watchedAt; /* frame */
     static float before;
     static uint32_t last;
+    if (own != watched || frameNumber() - watchedAt > 1 || Player::isTeleporting()) {
+        before = speed;
+    }
+    watched = own;
+    watchedAt = frameNumber();
     if (before - speed > crash && frameNumber() - last > framesBetween) {
         last = frameNumber();
         explodeAt(center + (ahead.horizontal() * distance), ExplosionKind::Rocket, 1.0F);
@@ -118,7 +126,7 @@ void update() {
         return;
     }
     if (collisionBomb) {
-        blowUpOnCrash(speed);
+        blowUpOnCrash(own, speed);
     }
     if (frameNumber() % framesBetween != 0) {
         return;

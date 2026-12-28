@@ -68,6 +68,15 @@ class GenOffsets(unittest.TestCase):
         self.assertIn("0x18ULL, /* ol::values::size */", builds)
         self.assertIn('{"ol::natives::playerHandle", OffsetKind::Native, 0x12ULL}', builds)
 
+    def test_base_entry_not_known_in_a_version(self):
+        self.write("base", "01.002.001", base_file(addresses={"fire": None}))
+        self.write("base", "01.003.001", base_file(addresses={"fire": "0x500000"}))
+        base, entries, warnings = self.read()
+        self.assertEqual(warnings, [])
+        builds = gen_offsets.builds_header(base, entries)
+        self.assertIn("unknownOffset, /* ol::addresses::fire */", builds)
+        self.assertIn("0x500000ULL, /* ol::addresses::fire */", builds)
+
     def test_menu_entry_missing_from_a_version(self):
         self.write("base", "01.002.001", base_file())
         self.write("base", "01.003.001", base_file())

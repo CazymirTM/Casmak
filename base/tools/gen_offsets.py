@@ -7,9 +7,9 @@ Every game version has one JSON file in base/offsets and may have one in menu/of
                  the base, menu::natives::x, menu::addresses::x and menu::values::x from the menu
   ol_builds.hpp  the loader's tables: what each of them is in each game version
 
-A name like entity_position becomes entityPosition. A base entry must exist in every base file. A
-menu entry may be missing from some versions; the menu can ask with isKnown() and is told so while
-building.
+A name like entity_position becomes entityPosition. A base entry must exist in every base file, with
+null where its address is not known. A menu entry may be missing from some versions; the menu can ask
+with isKnown() and is told so while building.
 
 Usage: gen_offsets.py --base base/offsets --menu menu/offsets --out build/generated
 """
@@ -44,6 +44,7 @@ class Entry:
     name: str
     kind: str
     value: dict[str, int] = field(default_factory=dict)  # by game version
+    unknown: set[str] = field(default_factory=set)  # the versions that say so with null
     uid: int = 0
 
     @property
@@ -92,7 +93,10 @@ def collect(files: dict[str, dict], area: str, folder: str) -> list[Entry]:
                     raise OffsetsError(f"{where}: has no {key!r}")
                 entry = Entry(area, group, camel_case(name), kind)
                 entry = entries.setdefault(entry.full_name, entry)
-                entry.value[version] = number(where, spec[key])
+                if spec[key] is None:
+                    entry.unknown.add(version)
+                else:
+                    entry.value[version] = number(where, spec[key])
                 if group == "natives":
                     uid = number(where, spec.get("uid", 0))
                     if uid == 0:
@@ -136,7 +140,7 @@ def read(base_dir: Path, menu_dir: Path) -> tuple[dict[str, dict], list[Entry], 
     menu_entries = collect(menu, "menu", "menu/offsets")
     warnings = []
     for version in base:
-        missing = [e.full_name for e in base_entries if version not in e.value]
+        missing = [e.full_name for e in base_entries if version not in e.value.keys() | e.unknown]
         if missing:
             raise OffsetsError(f"base/offsets/{version}.json: missing {', '.join(missing)}")
         missing = [e.full_name for e in menu_entries if version not in e.value]

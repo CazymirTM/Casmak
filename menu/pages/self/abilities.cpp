@@ -109,10 +109,8 @@ void applySeatbelt(const Entity &player, bool on) {
     natives::pedSetFlag.call(player, seatbeltFlag, on);
 }
 
-EntitySwitch switches[] = {
-    {positionFrozen, [](const Entity &player, bool on) { player.setFrozen(on); }},
-    {seatbelt, applySeatbelt},
-};
+EntitySwitch freeze(positionFrozen, [](const Entity &player, bool on) { player.setFrozen(on); });
+EntitySwitch belt(seatbelt, applySeatbelt);
 
 void swimFaster(const Player &player) {
     if (menu::natives::pedSwimming.call<bool>(player)) {
@@ -123,9 +121,8 @@ void swimFaster(const Player &player) {
 void frame() {
     const Player player = Player::current();
     holdInPlace(player);
-    for (EntitySwitch &each : switches) {
-        each.update(player);
-    }
+    freeze.update(player.vehicle() ? Entity() : Entity(player));
+    belt.update(player);
     if (!player) {
         return;
     }

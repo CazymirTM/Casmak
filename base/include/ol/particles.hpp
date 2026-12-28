@@ -2,6 +2,7 @@
 
 #include "ol/entity.hpp"
 #include "ol/hash.hpp"
+#include "ol/script_items.hpp"
 
 namespace ol {
 
@@ -36,6 +37,8 @@ void burstParticleAt(const Particle &particle, const Vec3 &position, float scale
 
 /* Leaves an effect that goes on at a position. Returns its number, or 0. */
 int32_t placeParticle(const Particle &particle, const Vec3 &position, float scale, int32_t color);
+
+/* Ends it at once. Forget the number. */
 void stopParticle(int32_t number);
 
 /* An effect that goes on, on some parts of an entity. */
@@ -56,6 +59,7 @@ class ParticleLoop {
     void start();
     void stop();
     [[nodiscard]] bool isRunning() const;
+    bool isLost();
 
     List<const uint32_t> bones_;
     ParticlePlacing otherwise_;
@@ -63,11 +67,12 @@ class ParticleLoop {
     Entity entity_;
     float scale_ = 0.0F;
     int32_t color_ = 0;
+    uint32_t seen_ = 0; /* the last frame in which it was there for sure */
     int32_t numbers_[mostBones] = {};
 };
 
 inline constexpr auto particleNeeds =
     listOf<natives::particlesLoaded, natives::particlesLoad, natives::particlesUse, natives::particleStart,
-           natives::particleLoop, natives::particleStop, natives::particleExists, natives::entityBone>;
+           natives::particleLoop, natives::particleStop, natives::particleExists, natives::entityBone, scriptItemNeeds>;
 
 } // namespace ol

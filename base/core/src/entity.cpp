@@ -95,6 +95,25 @@ void Entity::setPosition(const Vec3 &position) const {
     natives::entityMove.call(handle_, position, 1, 0, 0, 0);
 }
 
+/* The native for this is made for teleports: it also starts a person's body and animation anew. */
+void Entity::slideTo(const Vec3 &position) const {
+    using Place = float __attribute__((vector_size(16))); /* the game takes it in one register */
+    auto *const slide = addresses::entitySlide.function<void(uintptr_t object, Place place, int32_t updatesWorld,
+                                                             int32_t updatesBody, int32_t isTeleport)>();
+    auto *const enter = addresses::lockEnter.function<void(uintptr_t lock)>();
+    auto *const leave = addresses::lockLeave.function<void(uintptr_t lock)>();
+    if (!slide || !enter || !leave || kind() != EntityKind::Person) {
+        setPosition(position);
+        return;
+    }
+    const uintptr_t scripts = addresses::inventoryLock.get();
+    enter(scripts);
+    if (const uintptr_t object = this->object()) {
+        slide(object, Place{position.x, position.y, position.z, 0.0F}, 1, 1, 0);
+    }
+    leave(scripts);
+}
+
 bool Entity::canMoveBy(const Vec3 &step) const {
     const float length = step.length();
     if (length <= 0.0F) {

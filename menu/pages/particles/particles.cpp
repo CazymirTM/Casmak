@@ -218,11 +218,7 @@ void placeHere() {
     }
 }
 
-void frame() {
-    const Player player = Player::current();
-    if (!player) {
-        return;
-    }
+void updateBursts() {
     if (aimedEffect != 0 || burstTarget == onAimed) {
         watchAim();
     }
@@ -233,6 +229,10 @@ void frame() {
     if (isPlaceWanted) {
         placeHere();
     }
+}
+
+/* Without a player, such as while the game changes the character, this ends what was on them. */
+void updateLoops(const Player &player) {
     const Vehicle vehicle = player.vehicle();
     bodyLoop.update(chosen(bodyEffect), player, effectScale(), color);
     riderLoop.update(ghostRider ? &fire : nullptr, player, effectScale(), color);
@@ -240,6 +240,14 @@ void frame() {
     vehicleLoop.update(chosen(vehicleEffect), vehicle, effectScale(), color);
     aimedLoop.update(chosen(aimedEffect), aimed, effectScale(), color);
     updateExhaust(vehicle);
+}
+
+void frame() {
+    const Player player = Player::current();
+    if (player) {
+        updateBursts();
+    }
+    updateLoops(player);
 }
 
 constexpr IntRange scaleRange = {.min = 2, .max = 30, .step = 1, .initial = 10};
@@ -275,7 +283,7 @@ constexpr Item moreItems[] = {
         .onConfirm([] { isPlaceWanted = true; })
         .needs(needs<particleNeeds, natives::particlePlace>)
         .about("Cross leaves it where you stand; up to 8 of them"),
-    Action("Remove placed FX", [] { placedEffects.removeAll(); }).needs(needs<natives::particleStop>),
+    Action("Remove placed FX", [] { placedEffects.removeAll(); }).needs(needs<natives::particleStop, scriptItemNeeds>),
 };
 
 constexpr Page morePage = {.title = "More particles", .items = moreItems};

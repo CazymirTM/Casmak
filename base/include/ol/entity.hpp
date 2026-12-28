@@ -60,6 +60,10 @@ class Entity {
     /* Moves it there at once, also through walls. For a place far away, use Player::teleport. */
     void setPosition(const Vec3 &position) const;
 
+    /* For a person who should go on with what they do: a small step, in every frame if you like. It does not look for
+     * walls. Others are moved as by setPosition. */
+    void slideTo(const Vec3 &position) const;
+
     /* Moves it by some metres. Returns false when there is something in the way. */
     bool moveBy(const Vec3 &step) const;
     [[nodiscard]] bool canMoveBy(const Vec3 &step) const;

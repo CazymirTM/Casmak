@@ -7,7 +7,7 @@ using namespace ol;
 
 namespace {
 
-bool hold = true;
+bool hold;
 
 constexpr int32_t unknown = -1; /* the menu may have been loaded before */
 
@@ -157,10 +157,9 @@ void keepFog() {
 /* --- The page -------------------------------------------------------------------------------- */
 
 constexpr Setting settings[] = {
-    {"wet_ground", ground, groundNames, 0},
-    {"wind", wind, windNames, 0},
-    {"clouds", clouds, cloudNames, 0},
-    {"fog", fog, fogNames, 0},
+    {"hold_weather", hold, true}, /* also tells that it is no mod of its own */
+    {"wet_ground", ground, groundNames, 0}, {"wind", wind, windNames, 0},
+    {"clouds", clouds, cloudNames, 0},      {"fog", fog, fogNames, 0},
 };
 
 constexpr Item items[] = {

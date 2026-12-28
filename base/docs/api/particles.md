@@ -31,6 +31,8 @@ constexpr Item items[] = {
 | `placeParticle(...)`, `stopParticle(number)` | goes on at a place, until you stop it |
 | `ParticleLoop` | goes on, on some parts of an entity |
 
+An effect that you stop is gone at once, so forget its number. In 01.002.001 the last of it fades away.
+
 A `ParticleLoop` moves along with somebody. Update it in every frame:
 
 ```cpp

@@ -19,6 +19,25 @@ bool isEvery(uint32_t frames) {
     return frameNumber() % frames == 0;
 }
 
+/* The game can run at different frame rates, so this counts seconds. */
+class Timer {
+  public:
+    explicit constexpr Timer(float seconds = 0.0F) : left_(seconds) {}
+
+    /* Whether the time is up. Then it starts again with this many seconds. */
+    bool isUp(float seconds) {
+        left_ -= frameSeconds();
+        if (left_ > 0.0F) {
+            return false;
+        }
+        left_ = seconds;
+        return true;
+    }
+
+  private:
+    float left_;
+};
+
 /* --- What can happen ------------------------------------------------------------------------- */
 
 void launch(const Entity &entity) {
@@ -92,11 +111,10 @@ void jumpAround() {
 bool chaosOn;
 int32_t chaosSeconds; /* between two events */
 
-uint32_t slowUntil; /* frame */
+float slowSeconds; /* that are left, in the time of the game */
 
 void slowDown() {
-    constexpr uint32_t slowFrames = 90;
-    slowUntil = frameNumber() + slowFrames;
+    slowSeconds = 1.5F; /* 3 real ones at half the speed */
 }
 
 constexpr void (*events[])() = {
@@ -109,16 +127,15 @@ constexpr void (*events[])() = {
 };
 
 void updateChaos() {
-    constexpr uint32_t framesPerSecond = 30;
-    static uint32_t nextEvent;
-    const uint32_t now = frameNumber();
-    if (now < slowUntil) {
+    constexpr float firstSeconds = 1.0F;
+    static Timer timer;
+    if (slowSeconds > 0.0F) {
+        slowSeconds -= frameSeconds();
         slowMotion::useNow();
     }
     if (!chaosOn) {
-        nextEvent = now + framesPerSecond;
-    } else if (now >= nextEvent) {
-        nextEvent = now + (static_cast<uint32_t>(chaosSeconds) * framesPerSecond);
+        timer = Timer(firstSeconds);
+    } else if (timer.isUp(static_cast<float>(chaosSeconds))) {
         events[randomBelow(count(events))]();
     }
 }
@@ -182,23 +199,28 @@ bool launching;
 bool storm;
 
 void frame() {
+    static Timer killing;
+    static Timer jumps;
+    static Timer blasts;
+    static Timer launches;
+    static Timer strikes;
     updateChaos();
     nuke.update();
-    if (massacre && isEvery(15)) {
+    if (massacre && killing.isUp(0.5F)) {
         if (const Person victim = findVictim()) {
             killEntity(victim);
         }
     }
-    if (jumping && isEvery(90)) {
+    if (jumping && jumps.isUp(3.0F)) {
         jumpAround();
     }
-    if (waypointBlasts && isEvery(20)) {
+    if (waypointBlasts && blasts.isUp(0.7F)) {
         blastWaypoint(ExplosionKind::Rocket, blastRadius, 0.0F);
     }
-    if (launching && isEvery(60)) {
+    if (launching && launches.isUp(2.0F)) {
         launchAll();
     }
-    if (storm && isEvery(90)) {
+    if (storm && strikes.isUp(3.0F)) {
         strike(findTarget());
     }
 }

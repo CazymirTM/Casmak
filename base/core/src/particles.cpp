@@ -2,6 +2,7 @@
 
 #include "ol/entity.hpp"
 #include "ol/game.hpp"
+#include "ol/script_items.hpp"
 
 namespace ol {
 
@@ -20,6 +21,16 @@ constexpr int32_t rainbow = count(shades) + 1;
 /* These natives answer with more than a bool, which is in the lowest bit. */
 bool ask(NativeId native, uint32_t number) {
     return (native.call<uint64_t>(number) & 1U) != 0;
+}
+
+/* Whether the game gave this number to an effect. Its numbers have no sign, so a large one is less than 0 here. */
+constexpr bool isEffect(int32_t number) {
+    constexpr int32_t failed = -1;
+    return number != 0 && number != failed;
+}
+
+bool isThere(int32_t number) {
+    return ask(natives::particleExists, static_cast<uint32_t>(number));
 }
 
 int32_t start(NativeId native, const Particle &particle, const Entity &entity, int32_t bone,
@@ -45,7 +56,7 @@ float rainbowShade(uint32_t part) {
 }
 
 void paint(int32_t number, int32_t color) {
-    if (number <= 0 || color <= 0) {
+    if (!isEffect(number) || color <= 0) {
         return;
     }
     if (color >= rainbow) {
@@ -85,9 +96,14 @@ int32_t placeParticle(const Particle &particle, const Vec3 &position, float scal
 }
 
 void stopParticle(int32_t number) {
-    if (number > 0) {
-        natives::particleStop.call(number);
+    if (!isEffect(number)) {
+        return;
     }
+    /* This only reaches an effect of the script that runs now. But it also tells any effect how to end: at once, or
+     * where that native is not known, with the fire that is left fading away. */
+    const NativeId native = natives::particleRemove.isKnown() ? natives::particleRemove : natives::particleStop;
+    native.call(number);
+    removeScriptItem(ScriptItem::Effect, static_cast<uint32_t>(number));
 }
 
 void ParticleLoop::stop() {
@@ -110,35 +126,51 @@ void ParticleLoop::start() {
     if (!any) {
         numbers_[0] = ol::start(natives::particleLoop, shown_, entity_, noBone, otherwise_, scale_);
     }
+    seen_ = frameNumber();
 }
 
 bool ParticleLoop::isRunning() const {
+    // NOLINTNEXTLINE(readability-use-anyofallof): there is no standard library here
     for (const int32_t number : numbers_) {
-        if (number > 0) {
-            return ask(natives::particleExists, static_cast<uint32_t>(number));
+        if (isEffect(number) && isThere(number)) {
+            return true;
         }
     }
     return false;
 }
 
-void ParticleLoop::update(const Particle *particle, const Entity &entity, float scale, int32_t color) {
+/* The game ends an effect together with its script. One answer is not enough, or there would soon be two of them. */
+bool ParticleLoop::isLost() {
     constexpr uint32_t checkFrames = 30;
+    constexpr uint32_t lostFrames = 60;
+    const uint32_t unseen = frameNumber() - seen_;
+    if (unseen < checkFrames) {
+        return false;
+    }
+    if (isRunning()) {
+        seen_ = frameNumber();
+        return false;
+    }
+    return unseen >= lostFrames;
+}
+
+void ParticleLoop::update(const Particle *particle, const Entity &entity, float scale, int32_t color) {
     constexpr uint32_t paintFrames = 6;
-    const uint32_t now = frameNumber();
     const bool wanted = particle && entity;
     const bool same =
         wanted && particle->effect == shown_.effect && entity == entity_ && scale == scale_ && color == color_;
-    if (entity_ && (!same || (now % checkFrames == 0 && !isRunning()))) {
+    /* The entity may be gone already, but not its effects. */
+    if (entity_.handle() && (!same || isLost())) {
         stop();
     }
-    if (wanted && !entity_ && loadParticles(particle->file)) {
+    if (wanted && !entity_.handle() && loadParticles(particle->file)) {
         shown_ = *particle;
         entity_ = entity;
         scale_ = scale;
         color_ = color;
         start();
     }
-    if (entity_ && now % paintFrames == 0) {
+    if (entity_.handle() && frameNumber() % paintFrames == 0) {
         for (const int32_t number : numbers_) {
             paint(number, color);
         }

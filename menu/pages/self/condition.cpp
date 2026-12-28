@@ -42,9 +42,10 @@ void keepWet(const Player &player) {
 
 bool burning;
 
+/* God mode uses the same number. */
 void setFireproof(const Entity &player, bool on) {
     constexpr int32_t fire = 8; /* a kind of damage */
-    natives::pedDamageScale.call(player, fire, on ? 0.0F : 1.0F);
+    natives::pedDamageScale.call(player, fire, on || isPlayerProtected() ? 0.0F : 1.0F);
 }
 
 /* A burning player would set their vehicle on fire, and water puts them out. */

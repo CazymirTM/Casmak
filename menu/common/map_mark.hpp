@@ -17,5 +17,4 @@ class MapMark {
 int32_t removeAllMapMarks();
 
 inline constexpr auto mapMarkNeeds =
-    ol::listOf<menu::natives::mapMarkAdd, menu::natives::mapMarkMove, menu::addresses::mapMarkRemove,
-               ol::addresses::inventoryLock, ol::addresses::lockEnter, ol::addresses::lockLeave>;
+    ol::listOf<menu::natives::mapMarkAdd, menu::natives::mapMarkMove, ol::scriptItemNeeds>;

@@ -84,6 +84,8 @@ class ViewChanger {
         }
     }
 
+    [[nodiscard]] bool holdsPlayer() const { return static_cast<bool>(frozen_.handle()); }
+
     void changeHeight() const {
         if (shown_ == View::TopDown) {
             camera_.attachAbove(Player::current(), static_cast<float>(height));
@@ -295,6 +297,10 @@ constexpr Item items[] = {
 } // namespace
 
 bool wardrobeCam;
+
+bool isCameraSteered() {
+    return views.holdsPlayer();
+}
 
 void chooseView(const Item &item) {
     bool *const views[] = {&freeCam, &topDown, &orbit, &wardrobeCam};

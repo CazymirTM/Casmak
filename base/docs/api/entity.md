@@ -30,6 +30,7 @@ whether it is still there. One that is gone ignores what you do to it, and answe
 | `kind()`, `model()`, `asPerson()`, `asVehicle()` | what it is |
 | `position()`, `setPosition(place)`, `distanceTo(other)`, `height()` | where it is |
 | `forward()`, `right()` | where it points |
+| `slideTo(position)` | a small step for a person, who goes on running or jumping |
 | `moveBy(step)`, `canMoveBy(step)` | moves it, unless something is in the way |
 | `velocity()`, `speed()`, `setVelocity(velocity)`, `push(direction, speed)`, `setSpin(...)` | how it moves |
 | `health()`, `setInvincible(on)` | |
