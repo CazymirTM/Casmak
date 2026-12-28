@@ -1,9 +1,8 @@
 #include "check.hpp"
 #include "http_client.hpp"
 
-#include "ol_loader/menu_api.hpp"
-
 #include <memory>
+#include <optional>
 #include <vector>
 
 using namespace ol::loader;
@@ -135,17 +134,39 @@ TEST(leavesRoomForRequestsBesideTheStreams) {
     CHECK(request.received(server).ends_with("GET /a"));
 }
 
-TEST(tellsWhichMenuItIs) {
-    MenuApi api(0);
-    HttpClient client(api.server().port());
-    client.get("/v1/info");
-    const std::string &text = client.received(api);
-    CHECK(has(text, "Content-Type: application/json\r\n"));
-    CHECK(has(text, R"({"api":1,"menu":")"));
-    HttpClient unknown(api.server().port());
-    unknown.get("/v1/other");
-    CHECK(unknown.received(api).starts_with("HTTP/1.1 404 "));
-    HttpClient post(api.server().port());
-    post.send("POST /v1/info HTTP/1.1\r\n\r\n");
-    CHECK(post.received(api).starts_with("HTTP/1.1 405 "));
+TEST(readsTheBodyOfARequest) {
+    HttpServer server(0, [](const HttpRequest &request) { return HttpAnswer{.json = request.body}; });
+    HttpClient client(server.port());
+    client.send("POST /a HTTP/1.1\r\ncontent-LENGTH: 5\r\n\r\nab");
+    CHECK(client.received(server).empty());
+    client.send("cde");
+    CHECK(client.received(server).ends_with("\r\n\r\nabcde"));
+    HttpClient tooLong(server.port());
+    tooLong.send("POST /a HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\nab");
+    CHECK(!tooLong.isOver());
+}
+
+TEST(answersLater) {
+    uint32_t ticket = 0;
+    HttpServer server(
+        0,
+        [&](const HttpRequest &request) -> std::optional<HttpAnswer> {
+            ticket = request.ticket;
+            return std::nullopt;
+        },
+        std::chrono::milliseconds{5});
+    HttpClient client(server.port());
+    client.get("/a");
+    CHECK(client.received(server).empty());
+    CHECK(!client.isOver());
+    server.answerLater(ticket + 1, {.json = "wrong"});
+    server.answerLater(ticket, {.json = "right"});
+    CHECK(client.received(server).ends_with("\r\n\r\nright"));
+}
+
+TEST(letsWebPagesFromAnywhereIn) {
+    HttpServer server(0, tellPath);
+    HttpClient client(server.port());
+    client.get("/a");
+    CHECK(has(client.received(server), "Access-Control-Allow-Origin: *\r\n"));
 }

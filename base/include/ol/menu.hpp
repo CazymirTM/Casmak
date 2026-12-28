@@ -143,6 +143,14 @@ class Item {
         return item;
     }
 
+    /* What other programs call the item, instead of a name made from its label. For a label that is in the player's
+     * language, that another row of the page has too, or that was changed. */
+    [[nodiscard]] constexpr Item id(const char *name) const {
+        Item item = *this;
+        item.id_ = name;
+        return item;
+    }
+
     /* Something for the item's own functions, which get it back with context<T>(). */
     [[nodiscard]] constexpr Item with(const void *context) const {
         Item item = *this;
@@ -161,6 +169,9 @@ class Item {
 
     /* What about() got, or nullptr. */
     [[nodiscard]] constexpr const char *explanation() const { return explanation_; }
+
+    /* What id() got, or nullptr. */
+    [[nodiscard]] constexpr const char *fixedId() const { return id_; }
 
     [[nodiscard]] constexpr ItemKind kind() const { return kind_; }
     [[nodiscard]] constexpr bool showsPosition() const { return showsPosition_; }
@@ -197,6 +208,7 @@ class Item {
   private:
     const char *label_ = "";
     const char *explanation_ = nullptr;
+    const char *id_ = nullptr;
     ItemKind kind_ = ItemKind::Section;
     bool showsPosition_ = true;
     Icon icon_;

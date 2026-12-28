@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/api_box.hpp"
 #include "core/code_hook_box.hpp"
 #include "core/music_box.hpp"
 #include "ol/text.hpp"
@@ -45,6 +46,7 @@ struct SharedBlock {
     MusicBox music;
     CodeHookBox codeHooks;
     Diagnostics diagnostics;
+    ApiBox api;
 
     void log(const char *message);
     /* `write` returns the length of what it wrote. */

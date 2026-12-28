@@ -1,5 +1,7 @@
 #include "core/notice.hpp"
 
+#include "core/api.hpp"
+#include "core/api_pages.hpp"
 #include "ol/game.hpp"
 #include "ol/text.hpp"
 
@@ -13,8 +15,12 @@ uint64_t shownAt; /* microseconds */
 } // namespace
 
 void showNotice(const char *text) {
+    if (isOpeningUnseen()) {
+        return;
+    }
     TextWriter(notice).append(text);
     shownAt = clockMicroseconds();
+    noteMessage(text, true);
 }
 
 const char *currentNotice() {

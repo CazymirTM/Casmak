@@ -34,6 +34,11 @@ const char *noteOf(const char *name) {
     return name;
 }
 
+/* The name in the list is the same in every language. */
+const char *rowIdOf(const CatalogEntry &entry) {
+    return entry.rowId || !current->gameNameOf ? entry.rowId : entry.name;
+}
+
 /* Copied when it comes from the game, which may move its texts. */
 const char *nameOf(const CatalogEntry &entry) {
     const char *const name = current->gameNameOf ? current->gameNameOf(entry) : nullptr;
@@ -51,7 +56,7 @@ void writeEntries(const CatalogGroup &group) {
     gameNamesLength = 0;
     for (int32_t i = 0; i < itemsOf(group).size(); i++) {
         const CatalogEntry &entry = group.entries[i];
-        entryItems[i] = Action(nameOf(entry), choose).with(&entry).needs(current->needs);
+        entryItems[i] = Action(nameOf(entry), choose).with(&entry).needs(current->needs).id(rowIdOf(entry));
     }
 }
 

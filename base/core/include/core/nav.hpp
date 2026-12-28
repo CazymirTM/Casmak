@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/row_id.hpp"
 #include "ol/input.hpp"
 #include "ol/menu.hpp"
 
@@ -77,7 +78,8 @@ class Navigation {
         const Page *page = nullptr;
         int32_t cursor = 0;
         int32_t scroll = 0;
-        int32_t openedFrom = 0; /* the row on the page before it */
+        int32_t openedFrom = 0;      /* the row on the page before it */
+        char id[rowIdCapacity] = {}; /* of that row, or empty for a page that no row leads to */
     };
 
     constexpr Navigation() = default;
@@ -86,6 +88,8 @@ class Navigation {
     /* Applies one frame of input. */
     NavigationEvents update(const Input &input);
 
+    /* Opens the menu where it was, like the open combo. */
+    void open();
     void close() { isOpen_ = false; }
 
     /* Opens the menu as if the user chose these rows, from the first page on. */
@@ -135,6 +139,9 @@ class Navigation {
 
     /* The page that is shown. */
     [[nodiscard]] const Level &top() const { return levels_[depth_ - 1]; }
+
+    /* From the first page to the one that is shown. */
+    [[nodiscard]] List<const Level> levels() const { return {levels_, depth_}; }
 
   private:
     enum Direction : uint8_t { Up, Down, Left, Right, DirectionCount };

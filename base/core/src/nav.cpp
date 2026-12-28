@@ -253,13 +253,19 @@ void Navigation::finishFrame() {
 
 /* The levels that were left stay in place, so entering the same page from the same row goes on where it was. */
 void Navigation::enter(const Page &page) {
-    const int32_t row = current().cursor;
+    const Level &from = current();
+    const int32_t row = from.cursor;
     Level &next = levels_[depth_++];
     if (next.page != &page || next.openedFrom != row) {
         next = {.page = &page, .openedFrom = row};
         if (depth_ < mostLevels) {
             levels_[depth_] = {};
         }
+    }
+    /* Now, as the page may use the same room for its rows. */
+    TextWriter id(next.id);
+    if (originOf(*from.page, from.page->items[row]).page == from.page) {
+        writeRowId(id, *from.page, from.page->items[row]);
     }
     refreshPage();
 }
@@ -309,6 +315,17 @@ bool Navigation::canReset() const {
 uint32_t Navigation::usedButtons() const {
     return navigationButtons | searchButton_ | wheelButton_ | (canReset() ? buttons::square : 0) |
            (categories() ? buttons::l1 | buttons::r1 : 0);
+}
+
+void Navigation::open() {
+    isOpen_ = true;
+    cancelTaps();
+    releaseDirections();
+    const bool startsCategories = wantsCategories_ && depth_ == 1;
+    if (!startsCategories || !enterCategory(levels_[0].cursor, 1)) {
+        refreshPage();
+        finishFrame();
+    }
 }
 
 void Navigation::show(const Page &page) {
@@ -398,17 +415,13 @@ void Navigation::handlePage(const Input &input, NavigationEvents &events) {
 NavigationEvents Navigation::update(const Input &input) {
     NavigationEvents events;
     if (openCombo_ != 0 && (input.held & openCombo_) == openCombo_ && input.isPressed(openCombo_)) {
-        isOpen_ = !isOpen_;
-        cancelTaps();
-        releaseDirections();
-        const bool startsCategories = isOpen_ && wantsCategories_ && depth_ == 1;
-        const bool hasCategory = startsCategories && enterCategory(levels_[0].cursor, 1);
-        if (isOpen_ && !hasCategory) {
-            refreshPage();
-            finishFrame();
+        events.opened = !isOpen_;
+        events.closed = isOpen_;
+        if (isOpen_) {
+            close();
+        } else {
+            open();
         }
-        events.opened = isOpen_;
-        events.closed = !isOpen_;
         return events;
     }
     if (!isOpen_) {

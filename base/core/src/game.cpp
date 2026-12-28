@@ -1,5 +1,7 @@
 #include "ol/game.hpp"
 
+#include "core/api.hpp"
+#include "core/api_pages.hpp"
 #include "core/host.hpp"
 #include "ol/log.hpp"
 #include "ol/memory.hpp"
@@ -77,10 +79,12 @@ void resetHelp() {
 bool showHelp(const char *text) {
     auto *const show = addresses::showHelp.function<void(uintptr_t manager, const char *text)>();
     const uintptr_t manager = memory::readPointer(addresses::helpManager.get());
-    if (!show || !manager || memory::read<uint8_t>(addresses::helpEnabled.get()) == 0) {
+    if (!show || !manager || memory::read<uint8_t>(addresses::helpEnabled.get()) == 0 || isOpeningUnseen()) {
         return false;
     }
-    if (!isOnScreen(text)) {
+    const bool isNew = !isOnScreen(text);
+    noteMessage(text, isNew);
+    if (isNew) {
         show(manager, text);
         TextWriter(lastHelp).append(text);
         lastHelpTime = clockMicroseconds();

@@ -10,6 +10,9 @@ size_t textLength(const char *text);
 bool sameText(const char *a, const char *b);
 bool sameBytes(const void *a, const void *b, size_t size);
 
+/* Takes one letter off a UTF-8 text, in lower case and without its accent. */
+char nextPlainLetter(const char *&text);
+
 /* Copies as much of a text as there is room for, without half a letter at the end. Line breaks and the like become
  * spaces. */
 void copyText(char *out, size_t size, const char *text, size_t length);

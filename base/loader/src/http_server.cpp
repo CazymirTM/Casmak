@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
-#include <optional>
 
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -48,48 +47,6 @@ Socket listenOn(uint16_t port) {
     return isOpen ? std::move(listener) : Socket();
 }
 
-const char *nameOf(int32_t status) {
-    switch (status) {
-    case 200:
-        return "OK";
-    case 400:
-        return "Bad Request";
-    case 404:
-        return "Not Found";
-    case 405:
-        return "Method Not Allowed";
-    case 503:
-        return "Service Unavailable";
-    default:
-        return "Error";
-    }
-}
-
-/* The first line, such as "GET /v1/info HTTP/1.1". */
-std::optional<HttpRequest> parse(std::string_view text) {
-    const std::string_view line = text.substr(0, text.find("\r\n"));
-    const size_t first = line.find(' ');
-    const size_t second = line.rfind(' ');
-    if (first == std::string_view::npos || first == second || !line.substr(second + 1).starts_with("HTTP/1.")) {
-        return std::nullopt;
-    }
-    const std::string_view target = line.substr(first + 1, second - first - 1);
-    if (!target.starts_with('/')) {
-        return std::nullopt;
-    }
-    return HttpRequest{.method = line.substr(0, first), .path = target.substr(0, target.find('?'))};
-}
-
-std::string write(const HttpAnswer &answer) {
-    std::string text = "HTTP/1.1 " + std::to_string(answer.status) + " " + nameOf(answer.status) +
-                       "\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Type: ";
-    if (answer.isStream) {
-        return text + "text/event-stream\r\n\r\n";
-    }
-    return text + "application/json\r\nContent-Length: " + std::to_string(answer.json.size()) + "\r\n\r\n" +
-           answer.json;
-}
-
 } // namespace
 
 Socket::~Socket() {
@@ -123,7 +80,8 @@ void HttpServer::poll() {
         if (connection.state == State::Answering || connection.state == State::Streaming) {
             send(connection);
         }
-        if (connection.state != State::Streaming && Clock::now() >= connection.deadline) {
+        const bool hasTime = connection.state == State::Streaming || connection.state == State::Waiting;
+        if (!hasTime && Clock::now() >= connection.deadline) {
             connection.state = State::Closed;
         }
     }
@@ -146,7 +104,11 @@ void HttpServer::acceptAll() {
             return;
         }
         if (prepare(socket)) {
-            connections_.push_back({.socket = std::move(socket), .deadline = Clock::now() + patience_});
+            connections_.push_back({
+                .socket = std::move(socket),
+                .deadline = Clock::now() + patience_,
+                .ticket = ++tickets_,
+            });
         }
     }
 }
@@ -161,26 +123,50 @@ void HttpServer::read(Connection &connection) {
             }
             return;
         }
-        if (connection.state == State::Streaming) {
+        if (connection.state != State::Reading) {
             continue; /* there is nothing more to ask for */
         }
         connection.in.append(bytes.data(), static_cast<size_t>(size));
-        if (connection.in.find("\r\n\r\n") != std::string::npos || connection.in.size() > longestRequest) {
-            answer(connection);
+        const size_t length = lengthOfRequest(connection.in).value_or(connection.in.size() + 1);
+        if (connection.in.size() >= length || length > longestRequest) {
+            handle(connection);
             return;
         }
     }
 }
 
-void HttpServer::answer(Connection &connection) {
-    const auto request = connection.in.size() <= longestRequest ? parse(connection.in) : std::nullopt;
-    HttpAnswer answer = request ? handler_(*request) : HttpAnswer{.status = 400, .json = R"({"error":"bad_request"})"};
-    if (answer.isStream && streams() >= mostStreams) {
-        answer = {.status = 503, .json = R"({"error":"busy"})"};
+void HttpServer::handle(Connection &connection) {
+    const size_t length = lengthOfRequest(connection.in).value_or(longestRequest + 1);
+    auto request =
+        length <= longestRequest ? parseRequest(std::string_view(connection.in).substr(0, length)) : std::nullopt;
+    if (!request) {
+        answer(connection, {.status = 400, .json = R"({"ok":false,"error":"bad_request","message":"No request."})"});
+        return;
     }
-    connection.out = write(answer);
+    request->ticket = connection.ticket;
+    connection.state = State::Waiting;
+    if (const auto now = handler_(*request)) {
+        answer(connection, *now);
+    }
+}
+
+void HttpServer::answer(Connection &connection, const HttpAnswer &answer) const {
+    const bool isTooMuch = answer.isStream && streams() >= mostStreams;
+    connection.out = writeAnswer(isTooMuch ? HttpAnswer{.status = 503,
+                                                        .json = R"({"ok":false,"error":"busy",)"
+                                                                R"("message":"Too many listen."})"}
+                                           : answer);
     connection.deadline = Clock::now() + patience_;
-    connection.state = answer.isStream ? State::Streaming : State::Answering;
+    connection.state = answer.isStream && !isTooMuch ? State::Streaming : State::Answering;
+    send(connection);
+}
+
+void HttpServer::answerLater(uint32_t ticket, const HttpAnswer &answer) {
+    for (Connection &connection : connections_) {
+        if (connection.ticket == ticket && connection.state == State::Waiting) {
+            this->answer(connection, answer);
+        }
+    }
 }
 
 void HttpServer::send(Connection &connection) const {

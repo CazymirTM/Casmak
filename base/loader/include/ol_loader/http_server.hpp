@@ -3,10 +3,13 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "ol_loader/http_message.hpp"
 
 namespace ol::loader {
 
@@ -31,24 +34,14 @@ class Socket {
     int file_ = -1;
 };
 
-struct HttpRequest {
-    std::string_view method;
-    std::string_view path; /* without what follows a question mark */
-};
-
-struct HttpAnswer {
-    int32_t status = 200;
-    std::string json;
-    bool isStream = false; /* it never ends, and gets what sendEvent sends */
-};
-
 /*
  * A small HTTP server for the local network. It never waits for anybody, so that the loader can do its other work, and
  * has to be polled often. Each connection gets one answer.
  */
 class HttpServer {
   public:
-    using Handler = std::function<HttpAnswer(const HttpRequest &request)>;
+    /* Without an answer, the one who asked waits for answerLater. */
+    using Handler = std::function<std::optional<HttpAnswer>(const HttpRequest &request)>;
 
     static constexpr size_t mostConnections = 8;
     static constexpr size_t mostStreams = 4;
@@ -60,6 +53,9 @@ class HttpServer {
 
     void poll();
 
+    /* To a request that the handler did not answer. Does nothing when the program is gone. */
+    void answerLater(uint32_t ticket, const HttpAnswer &answer);
+
     /* To all streams. The text may not have line breaks. */
     void sendEvent(std::string_view name, std::string_view json);
 
@@ -67,14 +63,16 @@ class HttpServer {
     [[nodiscard]] uint16_t port() const;
 
     [[nodiscard]] size_t connections() const { return connections_.size(); }
+    [[nodiscard]] size_t streams() const;
 
   private:
     using Clock = std::chrono::steady_clock;
-    enum class State : uint8_t { Reading, Answering, Streaming, Closed };
+    enum class State : uint8_t { Reading, Waiting, Answering, Streaming, Closed };
 
     struct Connection {
         Socket socket;
         Clock::time_point deadline;
+        uint32_t ticket = 0;
         State state = State::Reading;
         std::string in;
         std::string out;
@@ -83,10 +81,10 @@ class HttpServer {
     void openListener();
     void acceptAll();
     void read(Connection &connection);
-    void answer(Connection &connection);
+    void handle(Connection &connection);
+    void answer(Connection &connection, const HttpAnswer &answer) const;
     void send(Connection &connection) const;
     void keepStreamsAlive();
-    [[nodiscard]] size_t streams() const;
 
     uint16_t wantedPort_;
     Handler handler_;
@@ -95,6 +93,7 @@ class HttpServer {
     Clock::time_point nextTry_;
     Clock::time_point nextSign_;
     std::vector<Connection> connections_;
+    uint32_t tickets_ = 0;
 };
 
 } // namespace ol::loader

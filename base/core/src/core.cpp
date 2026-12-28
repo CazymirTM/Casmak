@@ -1,3 +1,4 @@
+#include "core/api.hpp"
 #include "core/atomic.hpp"
 #include "core/controls.hpp"
 #include "core/host.hpp"
@@ -252,7 +253,11 @@ bool updateNavigation(bool canShow) {
         return false;
     }
     if (canShow) {
-        const NavigationEvents events = navigation.update(input);
+        const uint32_t others = takeApiButtons();
+        Input all = input;
+        all.held |= others;
+        all.pressed |= others;
+        const NavigationEvents events = navigation.update(all);
         if (events.opened && timesOpened++ == 0) {
             log("[ol] menu opened");
         }
@@ -312,7 +317,8 @@ void runFrame() {
     pad.pretendedStick.store(nextPretendedStick);
     pad.readsSinceTick.store(0);
 
-    const bool closed = updateNavigation(canShow);
+    const bool closedByPlayer = updateNavigation(canShow);
+    const bool closedByOther = updateApi(navigation, canShow);
     if (canShow && !greeted) {
         greet();
     }
@@ -321,7 +327,7 @@ void runFrame() {
     menuButtons.store(navigation.usedButtons());
 
     fitOffsets(config.theme);
-    if (closed || usedWheel || isTimeToSave()) {
+    if (closedByPlayer || closedByOther || usedWheel || isTimeToSave()) {
         saveSettings();
     }
 
@@ -441,6 +447,7 @@ void startCore(const Host *host) {
     resetTasks();
     resetWatcher();
     resetWheel();
+    resetApi();
     waitsForRelease = false;
     greeted = false;
     featuresReady = false;

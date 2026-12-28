@@ -61,21 +61,10 @@ Texture pictureOf(const Item &item) {
 
 Page results = {.title = title, .picture = pictureOf};
 
-/* Takes one letter off a UTF-8 text, in lower case and without its accent. */
-char nextLetter(const char *&text) {
-    constexpr uint8_t accentedLetters = 0xC3; /* the first byte of those in European languages */
-    constexpr char withoutAccents[] = "aaaaaaaceeeeiiiidnooooo ouuuuyty";
-    const char letter = *text++;
-    if (static_cast<uint8_t>(letter) == accentedLetters && *text != '\0') {
-        return withoutAccents[static_cast<uint8_t>(*text++) & 0x1FU];
-    }
-    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
-}
-
 /* Whether a text starts with a word, which ends at a space. */
 bool startsWithWord(const char *text, const char *word) {
     while (*word != '\0' && *word != ' ') {
-        if (*text == '\0' || nextLetter(text) != nextLetter(word)) {
+        if (*text == '\0' || nextPlainLetter(text) != nextPlainLetter(word)) {
             return false;
         }
     }
@@ -83,7 +72,7 @@ bool startsWithWord(const char *text, const char *word) {
 }
 
 bool hasWord(const char *text, const char *word) {
-    for (; *text != '\0'; nextLetter(text)) {
+    for (; *text != '\0'; nextPlainLetter(text)) {
         if (startsWithWord(text, word)) {
             return true;
         }

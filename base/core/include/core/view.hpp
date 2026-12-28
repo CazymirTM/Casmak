@@ -74,6 +74,9 @@ struct View {
     Theme theme = {};
 };
 
+/* What the buttons do right now, for an open menu. */
+void fillHints(Hints &hints, const Navigation &navigation);
+
 void resetView();
 
 /* Tick side. */

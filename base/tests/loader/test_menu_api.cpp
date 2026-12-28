@@ -1,0 +1,175 @@
+#include "check.hpp"
+#include "http_client.hpp"
+
+#include "ol_loader/menu_api.hpp"
+
+#include <algorithm>
+#include <memory>
+
+using namespace ol;
+using namespace ol::loader;
+
+namespace {
+
+/* What the core does: it answers with the call it got, unless the game is in its pause menu. */
+class Core {
+  public:
+    explicit Core(std::chrono::milliseconds patience = MenuApi::usualPatience) {
+        box->isAllowed = 1;
+        api = std::make_unique<MenuApi>(Process(1), reinterpret_cast<uint64_t>(box.get()), 0, patience);
+        api->poll();
+    }
+
+    void poll() {
+        api->poll();
+        if (isPaused || box->asked == box->answered || box->request.number != box->asked) {
+            return;
+        }
+        last = box->request;
+        calls++;
+        const std::string text = "{\"call\":" + std::to_string(static_cast<uint32_t>(last.call)) + "}";
+        std::ranges::copy(text, box->answer);
+        box->length = static_cast<uint32_t>(text.size());
+        box->status = 200;
+        box->answered = uint32_t{box->asked};
+    }
+
+    void tell(const std::string &name, const std::string &json) {
+        ApiBox::Event &event = box->events[box->eventsWritten % ApiBox::eventCount];
+        event = {};
+        std::ranges::copy(name, event.name);
+        std::ranges::copy(json, event.json);
+        box->eventsWritten = box->eventsWritten + 1;
+    }
+
+    std::string post(const std::string &path, const std::string &json) {
+        HttpClient client(api->port());
+        client.send("POST " + path + " HTTP/1.1\r\nContent-Length: " + std::to_string(json.size()) + "\r\n\r\n" + json);
+        return client.received(*this);
+    }
+
+    std::string get(const std::string &target) {
+        HttpClient client(api->port());
+        client.get(target);
+        return client.received(*this);
+    }
+
+    std::unique_ptr<ApiBox> box = std::make_unique<ApiBox>();
+    std::unique_ptr<MenuApi> api;
+    ApiBox::Request last = {};
+    int32_t calls = 0;
+    bool isPaused = false;
+};
+
+bool has(const std::string &text, const std::string &part) {
+    return text.find(part) != std::string::npos;
+}
+
+} // namespace
+
+TEST(isClosedUntilThePlayerAllowsIt) {
+    Core core;
+    CHECK(core.api->port() != 0);
+    core.box->isAllowed = 0;
+    core.poll();
+    CHECK_EQUAL(core.api->port(), 0);
+    core.box->isAllowed = 1;
+    core.poll();
+    CHECK(core.api->port() != 0);
+}
+
+TEST(tellsWhichMenuItIs) {
+    Core core;
+    core.box->isInGame = 1;
+    const std::string text = core.get("/v1/info");
+    CHECK(has(text, "Content-Type: application/json\r\n"));
+    CHECK(has(text, R"({"api":1,"menu":")"));
+    CHECK(has(text, R"("inGame":true})"));
+    CHECK(core.get("/v1/other").starts_with("HTTP/1.1 404 "));
+    CHECK(core.post("/v1/info", "").starts_with("HTTP/1.1 405 "));
+    CHECK_EQUAL(core.calls, 0);
+}
+
+TEST(passesRequestsOnToTheCore) {
+    Core core;
+    CHECK(core.get("/v1/page?path=self%2Fbody").ends_with(R"({"call":5})"));
+    CHECK_EQUAL(std::string(core.last.path), "self/body");
+    core.post("/v1/set", R"({"path":"self","row":"god_mode","value":true})");
+    CHECK(core.last.call == ApiBox::Call::Set);
+    CHECK_EQUAL(std::string(core.last.row), "god_mode");
+    CHECK(core.last.kind == ApiBox::Value::Switch);
+    core.post("/v1/set", R"({"path":"self","row":"health","value":12.5})");
+    CHECK(core.last.kind == ApiBox::Value::Number);
+    CHECK_EQUAL(core.last.value, 12.5);
+    core.post("/v1/menu/button", R"({"button":"cross"})");
+    CHECK_EQUAL(std::string(core.last.button), "cross");
+    core.post("/v1/menu/open", "");
+    CHECK(core.last.call == ApiBox::Call::Open);
+    core.post("/v1/teleport", R"({"x":1,"y":-2.5})");
+    CHECK_EQUAL(core.last.hasHeight, 0U);
+    CHECK_EQUAL(core.last.y, -2.5F);
+    core.post("/v1/teleport", R"({"x":1,"y":2,"z":3})");
+    CHECK_EQUAL(core.last.hasHeight, 1U);
+    CHECK_EQUAL(core.calls, 7);
+}
+
+TEST(refusesARequestThatIsNotComplete) {
+    Core core;
+    const std::string tooLong(300, 'a');
+    const std::pair<const char *, std::string> wrong[] = {
+        {"/v1/set", R"({"path":"self","row":"god_mode"})"},
+        {"/v1/set", R"({"path":"self","value":1})"},
+        {"/v1/set", R"({"path":"self","row":"a","value":"1"})"},
+        {"/v1/set", R"({"path":1,"row":"a","value":1})"},
+        {"/v1/set", "path=self"},
+        {"/v1/press", "{}"},
+        {"/v1/press", R"({"row":"a","path":")" + tooLong + "\"}"},
+        {"/v1/menu/button", "{}"},
+        {"/v1/teleport", R"({"x":1})"},
+        {"/v1/teleport", R"({"x":1,"y":1e9})"},
+    };
+    for (const auto &[path, json] : wrong) {
+        CHECK(core.post(path, json).starts_with("HTTP/1.1 400 "));
+    }
+    CHECK_EQUAL(core.calls, 0);
+}
+
+TEST(givesUpWhenTheGameDoesNotAnswer) {
+    Core core(std::chrono::milliseconds{3});
+    core.isPaused = true;
+    CHECK(core.post("/v1/press", R"({"row":"a"})").starts_with("HTTP/1.1 503 "));
+    core.isPaused = false;
+    core.poll();
+    CHECK_EQUAL(core.calls, 0); /* not later either */
+    CHECK(core.post("/v1/press", R"({"row":"b"})").starts_with("HTTP/1.1 200 "));
+    CHECK_EQUAL(core.calls, 1);
+}
+
+TEST(tellsListenersHowTheMenuLooksAndWhatChanges) {
+    Core core;
+    HttpClient stream(core.api->port());
+    stream.get("/v1/events");
+    CHECK(stream.received(core).ends_with("event: menu\ndata: {\"call\":1}\n\n"));
+    CHECK_EQUAL(uint32_t{core.box->listeners}, 1U);
+    core.tell("value", R"({"row":"a"})");
+    core.tell("menu", "");
+    core.tell("value", R"({"row":"b"})");
+    CHECK(stream.received(core).ends_with("event: value\ndata: {\"row\":\"a\"}\n\n"
+                                          "event: menu\ndata: {\"call\":1}\n\n"
+                                          "event: value\ndata: {\"row\":\"b\"}\n\n"));
+    CHECK_EQUAL(uint32_t{core.box->eventsRead}, 3U);
+}
+
+TEST(tellsTheCoreWhenNobodyListensAnyMore) {
+    Core core;
+    {
+        HttpClient stream(core.api->port());
+        stream.get("/v1/events");
+        stream.received(core);
+    }
+    for (int32_t i = 0; i < 5; i++) {
+        usleep(1000);
+        core.poll();
+    }
+    CHECK_EQUAL(uint32_t{core.box->listeners}, 0U);
+}

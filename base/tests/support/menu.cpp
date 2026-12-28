@@ -24,6 +24,7 @@ Events events;
 void (*onFrame)();
 void (*onRender)();
 void (*onHudGone)();
+void (*onPictures)();
 
 namespace {
 
@@ -82,7 +83,14 @@ constexpr Item pictureItems[] = {
 constexpr Page picturePage = {
     .title = "Cars",
     .items = pictureItems,
+    .opened =
+        [](const Page & /*page*/) {
+            if (onPictures) {
+                onPictures();
+            }
+        },
     .picture = [](const Item &item) { return item.context<Texture>(); },
+    .hasFixedRows = true,
 };
 
 constexpr Item mainItems[] = {

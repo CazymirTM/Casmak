@@ -76,37 +76,13 @@ const char *crossActionOf(const Item &item) {
 }
 
 void addWheelHint(Hints &hints, const Navigation &navigation) {
-    const auto &[page, cursor, scroll, openedFrom] = navigation.top();
+    const auto &[page, cursor, scroll, openedFrom, id] = navigation.top();
     if (navigation.wheelButton() == 0 || !page->items.contains(cursor)) {
         return;
     }
     if (const char *action = wheelActionOf(originOf(*page, page->items[cursor]))) {
         addHint(hints, gfx::ButtonPicture::Triangle, "Triangle", action);
     }
-}
-
-void fillHints(Hints &hints, const Navigation &navigation) {
-    const Navigation::Level &level = navigation.top();
-    const List<const Item> items = level.page->items;
-    if (items.contains(level.cursor) && items[level.cursor].isAvailable()) {
-        const Item &item = items[level.cursor];
-        const ItemKind kind = item.kind();
-        if (kind == ItemKind::Number || kind == ItemKind::Decimal || kind == ItemKind::Choice) {
-            addHint(hints, gfx::ButtonPicture::PadLeftRight, "Left / Right", "Change");
-        }
-        const char *const typing = navigation.hasTyping() && canType(item) ? "Type" : nullptr;
-        if (const char *action = typing ? typing : crossActionOf(item)) {
-            addHint(hints, gfx::ButtonPicture::Cross, "Cross", action);
-        }
-    }
-    if (navigation.canReset()) {
-        addHint(hints, gfx::ButtonPicture::Square, "Square", "Reset");
-    }
-    addHint(hints, gfx::ButtonPicture::Circle, "Circle", navigation.isOnFirstPage() ? "Close" : "Back");
-    if (navigation.searchButton() != 0) {
-        addHint(hints, gfx::ButtonPicture::R3, "R3", "Search");
-    }
-    addWheelHint(hints, navigation);
 }
 
 void fillRow(ViewRow &row, const Item &item, bool selected) {
@@ -198,6 +174,30 @@ void fillMenu(View &view, const Navigation &navigation) {
 }
 
 } // namespace
+
+void fillHints(Hints &hints, const Navigation &navigation) {
+    const Navigation::Level &level = navigation.top();
+    const List<const Item> items = level.page->items;
+    if (items.contains(level.cursor) && items[level.cursor].isAvailable()) {
+        const Item &item = items[level.cursor];
+        const ItemKind kind = item.kind();
+        if (kind == ItemKind::Number || kind == ItemKind::Decimal || kind == ItemKind::Choice) {
+            addHint(hints, gfx::ButtonPicture::PadLeftRight, "Left / Right", "Change");
+        }
+        const char *const typing = navigation.hasTyping() && canType(item) ? "Type" : nullptr;
+        if (const char *action = typing ? typing : crossActionOf(item)) {
+            addHint(hints, gfx::ButtonPicture::Cross, "Cross", action);
+        }
+    }
+    if (navigation.canReset()) {
+        addHint(hints, gfx::ButtonPicture::Square, "Square", "Reset");
+    }
+    addHint(hints, gfx::ButtonPicture::Circle, "Circle", navigation.isOnFirstPage() ? "Close" : "Back");
+    if (navigation.searchButton() != 0) {
+        addHint(hints, gfx::ButtonPicture::R3, "R3", "Search");
+    }
+    addWheelHint(hints, navigation);
+}
 
 void resetView() {
     __atomic_store_n(&sequence, 0U, __ATOMIC_RELAXED);

@@ -27,6 +27,7 @@ extern void (*onFrame)();
 /* The same for the hooks on the render thread. */
 extern void (*onRender)();
 extern void (*onHudGone)();
+extern void (*onPictures)(); /* the page with the pictures is opened */
 
 /* Whether the menu has the quick wheel. Set it before test::start. */
 void useQuickWheel(bool on);

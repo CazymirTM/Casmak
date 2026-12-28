@@ -65,9 +65,10 @@ struct Theme {
 };
 
 struct Config {
-    int32_t openLeft;  /* index into openLeftNames */
-    int32_t openRight; /* index into openRightNames */
-    bool search;       /* on the shown page, with R3 */
+    int32_t openLeft;   /* index into openLeftNames */
+    int32_t openRight;  /* index into openRightNames */
+    bool search;        /* on the shown page, with R3 */
+    bool otherPrograms; /* on the local network may use the menu */
     Theme theme;
 };
 

@@ -11,6 +11,7 @@ struct CatalogEntry {
     const char *name = "";
     uint64_t id = 0;
     Texture picture;
+    const char *rowId = nullptr; /* for a name that is in the player's language: see Item::id */
 };
 
 struct CatalogGroup {

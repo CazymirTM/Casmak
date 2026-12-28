@@ -73,4 +73,5 @@ TEST(aCatalogPrefersTheGamesNames) {
     CHECK_EQUAL(page.items[0].label(), "Bateau");
     CHECK_EQUAL(page.items[1].label(), "Bateau (old)");
     CHECK_EQUAL(page.items[2].label(), "Raft");
+    CHECK_EQUAL(page.items[0].fixedId(), "Boat"); /* the same in every language */
 }

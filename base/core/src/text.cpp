@@ -29,6 +29,16 @@ bool sameBytes(const void *a, const void *b, size_t size) {
     return true;
 }
 
+char nextPlainLetter(const char *&text) {
+    constexpr uint8_t accentedLetters = 0xC3; /* the first byte of those in European languages */
+    constexpr char withoutAccents[] = "aaaaaaaceeeeiiiidnooooo ouuuuyty";
+    const char letter = *text++;
+    if (static_cast<uint8_t>(letter) == accentedLetters && *text != '\0') {
+        return withoutAccents[static_cast<uint8_t>(*text++) & 0x1FU];
+    }
+    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+}
+
 void copyText(char *out, size_t size, const char *text, size_t length) {
     /* The first byte of a letter in UTF-8 is none of these. */
     const auto isInsideLetter = [](char byte) { return (static_cast<uint8_t>(byte) & 0xC0U) == 0x80U; };
