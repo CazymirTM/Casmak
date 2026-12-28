@@ -1,88 +1,66 @@
-# OpenLeonidaMenu: the demo menu
+![Casmak](menu/assets/header.png)
 
-A complete in-game menu for **Miami Simulator 6** story mode on a jailbroken PS5, and the demo of what the
-[OpenLeonidaMenu base](https://github.com/jamesst20/OpenLeonidaMenu) can do. It loads into the running game and
-draws its menu with the game's own fonts and icons.
+# Casmak
 
-![The main menu, the vehicle page and the world page](menu/docs/menu.png)
+An in-game menu for GTA VI story mode on a jailbroken PS5, by CeZeY22.
 
-- **Supported:** `PPSA01547` and `PPSA38500`, game versions `01.002.001` and `01.003.001`.
-- **License:** MIT, see `LICENSE`.
+Casmak is built on [OpenLeonidaMenu](https://github.com/jamesst20/OpenLeonidaMenu) v0.5.0 (the full menu) by
+James St-Pierre and its contributors. They made the features of the menu. Casmak adds:
 
-> For your own console and game, in single player only. Back up your story save first: some options, such as cash and
-> stats, change things that the game saves.
+- its own name, banner and blue and white theme
+- a repair for when a frame generation tool takes the menu off the controller
+- loading on a game version that is not listed, when its code is the same as that of a listed one
+- more in `loader.log`, to tell why a menu does not open
 
-## What is in it
+**[Download the latest release](https://github.com/CazymirTM/Casmak/releases/latest)**
 
-| Menu | What it does |
+## What it runs on
+
+| | |
 |---|---|
-| Self | God mode, health, consumables, movement, flying, abilities, forcefield, body and face shape, outfits and other characters |
-| Stats | Cash, bank, relationship, and the profile and fitness of Jason and Lucia |
-| Wanted Level | Set, clear or freeze the wanted level, and what the police do |
-| Vehicle | Spawn vehicles, also with the game's ready-made looks; customize them like in a garage, with the parts that fit, and save them; paint, handling, driving, protection, towing |
-| Teleport | The waypoint, many places, hidden maps, and your own saved locations |
-| Weapon | Give weapons, ammo, aimbot, special bullets and fun guns |
-| World | Weather, time, gravity, traffic, chaos and zombies |
-| Object Spooner | Place objects, people and animals |
-| Bodyguard | Guards with formations and weapons, attackers and pets |
-| Animations, Particles | Play animations and effects |
-| Misc | HUD, camera and screen effects |
-| Settings | Themes, own colours and fonts, size and position of the menu, what it shows, hotkeys, the quick wheel, and the buttons that open it |
+| Game IDs | `PPSA01547`, `PPSA38500`, `PPSA29660` |
+| Game versions | `01.002.001` (not `PPSA29660`) and `01.003.001` |
+| Other versions | only when the code is the same; the menu checks this first and changes nothing if it is not |
+| Tested by us | firmware 14.42, a copy that calls itself `01.003.002`, with FGNG from Kacper's ViceTuner fork |
 
-Long lists such as vehicles and weapons show a picture of what you are about to choose.
+Story mode only, never online. Back up your save first. Some pages have adult content.
 
-## Controls
+## Use
+
+1. Start the game. Load a frame generation tool before it, if you use one.
+2. Send the ELF to port 9021 of the console.
+3. Enter story mode and press **R3 + D-pad Right**.
+
+Do not run it together with OpenLeonidaMenu. Nothing is installed: closing the game removes the menu.
 
 | Button | What it does |
 |---|---|
 | R3 + D-pad Right | Open or close the menu |
-| R3 + D-pad Left | The quick wheel, while D-pad Left is held: point with the right stick, then let go of D-pad Left (Circle: use nothing) |
-| D-pad Up / Down | Move |
-| D-pad Left / Right | Change a value |
-| Cross | Choose |
-| Circle | Go back |
+| D-pad | Move, or change a value |
+| Cross / Circle | Choose / go back |
 | Triangle | Put the row on the quick wheel, or take it off |
-| L1 / R1 | The next or previous entry of the main menu, with *Settings > Layout > Menu style > Categories* |
-| R3 | Search: type a word, and see the rows with it from the shown page and those below it |
+| R3 | Search |
 
-The game keeps the sticks and all other buttons, so you can walk and drive while the menu is open.
-
-## Make your own
-
-The [`main`](https://github.com/jamesst20/OpenLeonidaMenu/tree/main) branch has the same base with only the few pages
-every menu needs. Start there, with [FORKING.md](base/docs/FORKING.md), and look here for examples:
-
-| Folder | What it is |
-|---|---|
-| `base/` | Loading, drawing, controls, the API, offsets and tests. The same as on `main`. |
-| `menu/` | This menu: its pages, features, lists, images and tests |
+Settings and the log are in `/data/casmak/` on the console. If the menu does not load, open an issue with
+`/data/casmak/loader.log`, your firmware and your game version. Copy the log before you send the menu again.
 
 ## Build
 
-You need `clang`, `ld.lld`, `llvm-objcopy` and `llvm-nm` (LLVM), Python 3.9 or newer, and for the
-payload the PS5 payload SDK in `/opt/ps5-payload-sdk` or wherever `PS5_PAYLOAD_SDK` points.
+This needs clang, make, Python 3 and the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk) in
+`/opt/ps5-payload-sdk`, or wherever `PS5_PAYLOAD_SDK` points.
 
 ```sh
-make                              # build/openleonida.elf, with debug information
-make release                      # a build to give away, in build/release/
-make deploy PS5_HOST=<address>    # build it and send it to the console, port 9021
-make test                         # run the tests on your computer
-make check                        # everything that must pass before a commit
-make help                         # the other commands
+make release   # build/release/CasmakMenu-<version>-<commit>.elf
+make test
 ```
 
-On macOS, put Homebrew's LLVM on the path first: `export PATH="$PATH:/opt/homebrew/opt/llvm/bin"`.
-`make check` also needs `clang-format`, `clang-tidy` and `ruff`.
+SDK v0.50 does not know firmware 14.40 and 14.42, and a menu built with it ends there without a message. Use a newer
+SDK: the releases here have the startup code of its commit `ca939c8`.
 
-You can send the payload before starting the game or while playing. A notification shows that it is
-running. It waits for story mode, then the game shows which buttons open the menu: **R3 + D-pad Right**
-unless changed in the settings. The log and settings are in `/data/openleonida/` on the console.
+How the code works is in [base/docs](base/docs).
 
-## More
+## License
 
-- [FORKING.md](base/docs/FORKING.md): make your own menu, with an example, and keep it up to date
-- [API.md](base/docs/API.md): what a page or feature can use
-- [OFFSETS.md](base/docs/OFFSETS.md): game addresses, and supporting another game version
-- [LOADER.md](base/docs/LOADER.md): how the menu gets into the game
-- [RENDERING.md](base/docs/RENDERING.md): how it is drawn
-- [NATIVES.md](base/docs/NATIVES.md) and [HOOKS.md](base/docs/HOOKS.md): facts about the game
+[MIT](LICENSE). The copyright notice of OpenLeonidaMenu has to stay in every copy.
+
+Not affiliated with Rockstar Games or Take-Two Interactive. Grand Theft Auto is their trademark.

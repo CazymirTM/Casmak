@@ -346,6 +346,7 @@ class MenuObjects {
     void clearPanels() const;
     void drawPanel(const Panel &panel, const PanelArt &art, const Theme &theme) const;
     void useColors(const Theme &theme, ColoredPart left, ColoredPart right, double alpha) const;
+    void useEdgeColors(const Theme &theme, double alpha) const;
     void updateCategories(const Panel &page, const View &view, const RowStyle &style);
     void updateHints(const Panel &panel, const View &view);
     void drawStrip(const Box &box, const Panel &panel, const Theme &theme) const;
@@ -489,6 +490,18 @@ bool MenuObjects::loadImages() {
 /* For what is drawn with the gradient from now on. */
 void MenuObjects::useColors(const Theme &theme, ColoredPart left, ColoredPart right, double alpha) const {
     gradient_.setColors({.left = colorOf(theme, left), .right = colorOf(theme, right)}, alpha);
+}
+
+/* The same for the edges of the selected row. Colors that the player chose for it go before the one of the theme. */
+void MenuObjects::useEdgeColors(const Theme &theme, double alpha) const {
+    const uint32_t edge = accents[theme.accent].edge;
+    const bool isOwn = theme.colors[static_cast<int32_t>(ColoredPart::SelectionLeft)] != noColor ||
+                       theme.colors[static_cast<int32_t>(ColoredPart::SelectionRight)] != noColor;
+    if (edge == noColor || isOwn) {
+        useColors(theme, ColoredPart::SelectionLeft, ColoredPart::SelectionRight, alpha);
+        return;
+    }
+    gradient_.setColors({.left = edge, .right = edge}, alpha);
 }
 
 void MenuObjects::clearPanels() const {
@@ -647,7 +660,7 @@ void MenuObjects::drawBars(const gfx::Shape &shape, const Panel &panel, const Th
         const Box row = panel.row(i);
         useColors(theme, ColoredPart::SelectionLeft, ColoredPart::SelectionRight, alpha);
         drawBar(shape, row);
-        useColors(theme, ColoredPart::SelectionLeft, ColoredPart::SelectionRight, edgeAlpha);
+        useEdgeColors(theme, edgeAlpha);
         drawEdges(shape, row, panel.scale * edgeThickness);
     }
 }

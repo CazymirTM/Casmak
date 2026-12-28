@@ -16,6 +16,7 @@
 #include "ol_loader/inject.hpp"
 #include "ol_loader/log.hpp"
 #include "ol_loader/music_player.hpp"
+#include "ol_loader/pad_guard.hpp"
 #include "ol_loader/remote.hpp"
 #include "ol_loader/verify.hpp"
 #include "ol_loader/wait.hpp"
@@ -57,6 +58,7 @@ class CoreMailbox {
         copySettings();
         if (polls_++ % pollsBetweenReadings == 0) {
             tellReadings();
+            logDiagnostics();
         }
     }
 
@@ -77,6 +79,30 @@ class CoreMailbox {
         if (const auto fan = readFanSpeed()) {
             static_cast<void>(process_.write(shared_ + offsetof(SharedBlock, fanSpeed), bytesOf(*fan)));
         }
+    }
+
+    /* When something changed, and once a minute. The log stays small, however long the game runs. */
+    void logDiagnostics() {
+        constexpr uint32_t quietTurns = 30;
+        constexpr uint32_t mostLines = 500;
+        const auto now = process_.read<Diagnostics>(shared_ + offsetof(SharedBlock, diagnostics));
+        if (!now || diagnosticLines_ >= mostLines) {
+            return;
+        }
+        const Diagnostics &last = diagnostics_;
+        const bool isChanged = now->comboPresses != last.comboPresses || now->timesOpened != last.timesOpened ||
+                               now->isInPlay != last.isInPlay || now->isHudReady != last.isHudReady ||
+                               now->isPaused != last.isPaused || now->isMenuOpen != last.isMenuOpen;
+        if (!isChanged && ++quietTurns_ < quietTurns) {
+            return;
+        }
+        quietTurns_ = 0;
+        diagnosticLines_++;
+        diagnostics_ = *now;
+        log("diag: frames ", now->frames, ", pad reads ", now->padReads, ", buttons seen ", Hex{now->buttonsSeen},
+            ", open buttons pressed ", now->comboPresses, ", opened ", now->timesOpened, ", in play ",
+            int{now->isInPlay}, ", hud ready ", int{now->isHudReady}, ", paused ", int{now->isPaused}, ", menu open ",
+            int{now->isMenuOpen});
     }
 
     [[nodiscard]] std::optional<uint32_t> readNumber(size_t place) const {
@@ -135,6 +161,9 @@ class CoreMailbox {
     uint32_t logSeen_ = 0;
     uint32_t settingsSeen_ = 0;
     uint32_t polls_ = 0;
+    Diagnostics diagnostics_ = {};
+    uint32_t quietTurns_ = 0;
+    uint32_t diagnosticLines_ = 0;
 };
 
 /* A waiting loader is easy to send twice, and two of them would both patch the game. The lock goes
@@ -160,13 +189,19 @@ bool waitForRemoteCalls(const Process &process) {
     return false;
 }
 
-std::optional<LoadedCore> inject(Game &game) {
+struct Injected {
+    LoadedCore core;
+    PadHook pad;
+};
+
+std::optional<Injected> inject(Game &game) {
     const bool isHidden = game.process.hidesCode();
-    std::optional<LoadedCore> core = loadCore(game);
-    if (core && !(isHidden ? installDataHooks(game, *core) : installHooks(game, *core))) {
-        core.reset();
+    const std::optional<LoadedCore> core = loadCore(game);
+    if (!core) {
+        return std::nullopt;
     }
-    return core;
+    const std::optional<PadHook> pad = isHidden ? installDataHooks(game, *core) : installHooks(game, *core);
+    return pad ? std::optional(Injected{.core = *core, .pad = *pad}) : std::nullopt;
 }
 
 } // namespace
@@ -200,21 +235,27 @@ int main() {
         return 0;
     }
 
-    const std::optional<LoadedCore> core = inject(*game);
-    if (!core) {
+    const std::optional<Injected> injected = inject(*game);
+    if (!injected) {
         notify("The menu could not be loaded. See loader.log.");
         return 1;
     }
 
-    CoreMailbox mailbox(game->process, core->shared);
-    const CodeHooks codeHooks(game->process, core->shared + offsetof(SharedBlock, codeHooks), core->codeHooks);
-    MusicPlayer music(game->process, core->shared + offsetof(SharedBlock, music), files::music);
+    const LoadedCore &core = injected->core;
+    CoreMailbox mailbox(game->process, core.shared);
+    const CodeHooks codeHooks(game->process, core.shared + offsetof(SharedBlock, codeHooks), core.codeHooks);
+    MusicPlayer music(game->process, core.shared + offsetof(SharedBlock, music), files::music);
+    PadGuard padGuard(game->process, injected->pad);
     constexpr uint32_t stepsBetweenPolls = 5;
+    constexpr uint32_t stepsBetweenPadChecks = 50;
     for (uint32_t step = 0; !game->process.isGone(); step++) {
         const bool isPollDue = step % stepsBetweenPolls == 0;
         if (isPollDue) {
             mailbox.poll();
             codeHooks.poll();
+        }
+        if (step % stepsBetweenPadChecks == 0) {
+            padGuard.poll();
         }
         if (isPollDue || music.isPlaying()) {
             music.poll();

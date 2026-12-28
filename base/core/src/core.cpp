@@ -52,6 +52,11 @@ struct PadState {
     Atomic<uint32_t> wheelCombo;   /* which opens the quick wheel, or 0 */
     Atomic<uint32_t> wheelButtons; /* that it uses while it is open */
     Atomic<bool> wheelStick;       /* whether it has the right stick */
+    /* For the diagnostics. Two reads at once may count as one. */
+    Atomic<uint32_t> reads;
+    Atomic<uint32_t> seen;
+    Atomic<uint32_t> combo; /* like openCombo, but also while the menu cannot be opened */
+    Atomic<uint32_t> comboPresses;
 };
 
 enum class Startup : uint8_t { Waiting, Running, Done };
@@ -68,6 +73,7 @@ Atomic<bool> renderSeen;
 
 const Host *activeHost;
 int32_t lastFrameCount;
+uint32_t timesOpened;
 float nextStickPart = wholeStick; /* what the features want in this frame */
 Stick nextPretendedStick;
 uint32_t frames;
@@ -243,6 +249,7 @@ bool updateNavigation(bool canShow) {
     }
     if (canShow) {
         const NavigationEvents events = navigation.update(input);
+        timesOpened += events.opened ? 1 : 0;
         if (events.searched) {
             typeText("Search", lastSearch(),
                      [](const char *text) { navigation.show(search(navigation.searchedPage(), text)); });
@@ -259,6 +266,23 @@ bool updateNavigation(bool canShow) {
     const bool closed = navigation.isOpen();
     navigation.close();
     return closed;
+}
+
+void tellDiagnostics() {
+    if (!activeHost || !activeHost->shared) {
+        return;
+    }
+    activeHost->shared->diagnostics = {
+        .frames = frames,
+        .padReads = pad.reads.load(),
+        .buttonsSeen = pad.seen.load(),
+        .comboPresses = pad.comboPresses.load(),
+        .timesOpened = timesOpened,
+        .isInPlay = isInPlay(),
+        .isHudReady = isRenderReady(),
+        .isPaused = isGamePaused(),
+        .isMenuOpen = navigation.isOpen(),
+    };
 }
 
 void runFrame() {
@@ -300,6 +324,8 @@ void runFrame() {
     updatePreview(navigation, config.theme);
     publishView(navigation, config.theme);
     setSceneBlur(navigation.isOpen());
+    pad.combo.store(navigation.openCombo());
+    tellDiagnostics();
 }
 
 /* The tick and the render hook run on different threads and may both get here first. The one that
@@ -368,6 +394,11 @@ void startCore(const Host *host) {
     pad.wheelCombo.store(0);
     pad.wheelButtons.store(0);
     pad.wheelStick.store(false);
+    pad.reads.store(0);
+    pad.seen.store(0);
+    pad.combo.store(0);
+    pad.comboPresses.store(0);
+    timesOpened = 0;
     menuOpen.store(false);
     menuButtons.store(navigationButtons);
     renderSeen.store(false);
@@ -446,6 +477,11 @@ void ol_core_sound(void *sound, bool hasSamples) {
 PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, int8_t rightY) {
     const uint32_t previous = pad.held.exchange(held);
     pad.pressed.fetchOr(held & ~previous);
+    pad.reads.store(pad.reads.load() + 1);
+    pad.seen.fetchOr(held);
+    if (const uint32_t opens = pad.combo.load(); opens != 0 && (held & opens) == opens && (previous & opens) != opens) {
+        pad.comboPresses.store(pad.comboPresses.load() + 1);
+    }
     const Stick right = {.x = rightX, .y = rightY};
     pad.sticks.store({.left = {.x = leftX, .y = leftY}, .right = right});
 

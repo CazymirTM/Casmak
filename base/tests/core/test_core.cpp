@@ -413,3 +413,31 @@ TEST(thePauseMenuGetsTheButtons) {
     CHECK((test::frame(buttons::circle) & buttons::circle) != 0);
     CHECK(!isMenuOpen());
 }
+
+TEST(tellsWhatItSeesOfTheController) {
+    test::start();
+    test::frame();
+    const Diagnostics &seen = test::game.host.shared->diagnostics;
+    CHECK_EQUAL(seen.comboPresses, 0);
+    CHECK_EQUAL(int{seen.isHudReady}, 1);
+    CHECK_EQUAL(int{seen.isMenuOpen}, 0);
+
+    const uint32_t reads = seen.padReads;
+    test::frame(test::openCombo);
+    test::frame(test::openCombo); /* still the same press */
+    CHECK_EQUAL(seen.padReads, reads + 2);
+    CHECK_EQUAL(seen.comboPresses, 1);
+    CHECK_EQUAL(seen.timesOpened, 1);
+    CHECK_EQUAL(int{seen.isMenuOpen}, 1);
+    CHECK((seen.buttonsSeen & test::openCombo) == test::openCombo);
+}
+
+TEST(countsThePressThatCannotOpenTheMenu) {
+    test::startWithoutHud();
+    test::frame();
+    test::frame(test::openCombo);
+    const Diagnostics &seen = test::game.host.shared->diagnostics;
+    CHECK_EQUAL(seen.comboPresses, 1);
+    CHECK_EQUAL(seen.timesOpened, 0);
+    CHECK_EQUAL(int{seen.isHudReady}, 0);
+}

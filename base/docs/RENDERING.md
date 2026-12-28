@@ -94,7 +94,7 @@ therefore looks into the list of the frame that is being drawn, and adds the las
 
 The game keeps a blurred copy of the scene while the counter `blurRequests` is above zero. The menu
 adds one while it is open. That copy is stretched over the whole stage, cut to the rounded panel with a
-mask, darkened to 45 % and covered with a `0A0A0A` sheet at 40 %. The shadow around it is a stack of
+mask, darkened to 45 % and covered with a sheet in the background color of the theme at 55 %. The shadow around it is a stack of
 translucent rounded rectangles.
 
 The coloured bars behind the title and the selected row are shapes in the same layer as the header and footer, so that

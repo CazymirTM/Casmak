@@ -152,47 +152,62 @@ std::optional<CallSite> readCall(const Game &game, AddressId place, uint64_t tra
     return CallSite{.address = address, .code = *code};
 }
 
+/* Adds the two trampolines for the controller. */
+PadHook addPadHook(const Game &game, const Slot &pad, const LoadedCore &core, TrampolineWriter &trampolines) {
+    PadHook hook = {
+        .slot = pad.address,
+        .system = game.process.libraryFunction("libScePad.sprx", "scePadReadState", "YndgXqQVV7c"),
+        .trampoline = trampolines.add(padTrampoline(pad.routine, core.pad)),
+    };
+    if (hook.system != 0) {
+        hook.direct = trampolines.add(padTrampoline(hook.system, core.pad));
+    }
+    log("hooks: the controller slot had ", Hex{pad.routine}, ", the console's function is ", Hex{hook.system});
+    return hook;
+}
+
 } // namespace
 
-bool installHooks(const Game &game, const LoadedCore &core) {
+std::optional<PadHook> installHooks(const Game &game, const LoadedCore &core) {
     const uint64_t lockAcquire = game.address(addresses::lockAcquire);
     const std::optional<CallSite> frame = readCall(game, addresses::frameHook, core.trampolines);
     const std::optional<CallSite> secondFrame = readCall(game, addresses::secondFrameHook, core.trampolines);
     if (!frame || !secondFrame) {
-        return false;
+        return std::nullopt;
     }
 
     const std::optional<Slots> slots = readSlots(game);
     if (!slots) {
-        return false;
+        return std::nullopt;
     }
 
     TrampolineWriter trampolines(core.trampolines);
     const uint64_t frameTarget = trampolines.add(frameTrampoline(lockAcquire, core.tick));
+    const PadHook padHook = addPadHook(game, slots->pad, core, trampolines);
     const std::vector<Patch> patches = {
         frame->patchTo(frameTarget),
         secondFrame->patchTo(frameTarget),
-        slots->pad.patchTo(trampolines.add(padTrampoline(slots->pad.routine, core.pad))),
+        slots->pad.patchTo(padHook.trampoline),
         slots->render.patchTo(trampolines.add(renderTrampoline(slots->render.routine, core.render))),
         slots->image.patchTo(trampolines.add(imageTrampoline(slots->image.routine, core.image))),
         slots->sound.patchTo(trampolines.add(soundTrampoline(slots->sound.routine, core.sound))),
     };
     if (!trampolines.write(game.process)) {
         log("hooks: could not write the trampolines");
-        return false;
+        return std::nullopt;
     }
     if (!applyAll(game.process, patches)) {
-        return false;
+        return std::nullopt;
     }
     log("hooks: frame, controller, render, image and sound in place");
-    return true;
+    return padHook;
 }
 
-bool installDataHooks(const Game &game, const LoadedCore &core) {
+std::optional<PadHook> installDataHooks(const Game &game, const LoadedCore &core) {
     const Process &process = game.process;
     const std::optional<Slots> slots = readSlots(game);
     if (!slots) {
-        return false;
+        return std::nullopt;
     }
     struct Change {
         Slot slot;
@@ -200,21 +215,22 @@ bool installDataHooks(const Game &game, const LoadedCore &core) {
     };
     const std::optional<Slot> script = readSlot(game, "script", addresses::scriptSlot);
     if (!script || !isExpected(game, *script, addresses::scriptRoutine)) {
-        return false;
+        return std::nullopt;
     }
     TrampolineWriter trampolines(core.trampolines);
+    const PadHook padHook = addPadHook(game, slots->pad, core, trampolines);
     /* The scripts come last, as the menu does nothing without them. Like the others, the tick comes after the routine
      * and leaves its result alone. */
     const std::array<Change, 5> changes = {{
         {slots->render, trampolines.add(renderTrampoline(slots->render.routine, core.render))},
         {slots->image, trampolines.add(imageTrampoline(slots->image.routine, core.image))},
         {slots->sound, trampolines.add(soundTrampoline(slots->sound.routine, core.sound))},
-        {slots->pad, trampolines.add(padTrampoline(slots->pad.routine, core.pad))},
+        {slots->pad, padHook.trampoline},
         {*script, trampolines.add(renderTrampoline(script->routine, core.tick))},
     }};
     if (!trampolines.write(process) || !process.makeRunnable(core.trampolines, core.codeSize)) {
         log("hooks: could not make the core run");
-        return false;
+        return std::nullopt;
     }
     for (size_t i = 0; i < changes.size(); i++) {
         const Slot &slot = changes[i].slot;
@@ -226,10 +242,10 @@ bool installDataHooks(const Game &game, const LoadedCore &core) {
             static_cast<void>(
                 process.replaceAddress(changes[i].slot.address, changes[i].trampoline, changes[i].slot.routine));
         }
-        return false;
+        return std::nullopt;
     }
     log("hooks: script, controller, render, image and sound in place");
-    return true;
+    return padHook;
 }
 
 } // namespace ol::loader

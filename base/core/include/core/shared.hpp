@@ -7,6 +7,19 @@
 
 namespace ol {
 
+/* What the core sees of the controller and the screen. The loader logs it, to tell why a menu does not open. */
+struct Diagnostics {
+    uint32_t frames;
+    uint32_t padReads;
+    uint32_t buttonsSeen;  /* every button since the start */
+    uint32_t comboPresses; /* of the buttons that open the menu, also while it may not open */
+    uint32_t timesOpened;
+    uint8_t isInPlay;
+    uint8_t isHudReady;
+    uint8_t isPaused;
+    uint8_t isMenuOpen;
+};
+
 /*
  * The block the loader maps next to the core. The core writes log lines and saved settings into it;
  * the resident loader polls it through the debugger and does the file I/O. It tells what the
@@ -31,6 +44,7 @@ struct SharedBlock {
     volatile int32_t fanSpeed; /* in percent, 0 while not known */
     MusicBox music;
     CodeHookBox codeHooks;
+    Diagnostics diagnostics;
 
     void log(const char *message);
     /* `write` returns the length of what it wrote. */

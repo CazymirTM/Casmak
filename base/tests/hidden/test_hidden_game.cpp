@@ -83,6 +83,37 @@ TEST(knowsEachVersionWithoutItsCode) {
     }
 }
 
+TEST(takesAnUnlistedVersionWithKnownCode) {
+    for (const Build &build : builds) {
+        const HiddenGame hidden(build);
+        fakeProcess.version = "01.003.002";
+        const GameCheck check = checkGame();
+        CHECK(check.state == GameState::Ready);
+        CHECK(check.game.build == &build);
+        CHECK(check.detail.find("calls itself 01.003.002") != std::string::npos);
+    }
+}
+
+TEST(refusesAnUnlistedVersionWithOtherCode) {
+    const HiddenGame hidden(builds[0]);
+    fakeProcess.version = "01.003.002";
+    hidden.put(addresses::soundSlot, hidden.game().address(addresses::imageRoutine));
+    CHECK(checkGame().state == GameState::NotReady);
+
+    /* Values of other tools say nothing about the version. */
+    hidden.put(addresses::soundSlot, HiddenGame::systemRoutine);
+    hidden.put(addresses::imageSlot, HiddenGame::systemRoutine);
+    CHECK(checkGame().state == GameState::Ready);
+    hidden.put(addresses::acquireSlot, HiddenGame::systemRoutine);
+    CHECK(checkGame().state == GameState::NotReady);
+
+    fakeProcess.memory[0].end += remote::pageSize;
+    const GameCheck check = checkGame();
+    CHECK(check.state == GameState::NotReady);
+    CHECK(check.game.build == nullptr);
+    CHECK(check.detail.find("01.003.002 is not supported") != std::string::npos);
+}
+
 TEST(waitsUntilTheSlotsAreFilled) {
     const HiddenGame hidden(builds[0]);
     hidden.put(addresses::padSlot, hidden.game().address(addresses::padStub) + sizeof(ImportStub));
@@ -124,5 +155,32 @@ TEST(aHookThatFailsTakesTheOthersWithIt) {
         for (size_t i = 0; i < slots.size(); i++) {
             CHECK_EQUAL(hidden.get(slots[i]), before[i]);
         }
+    }
+}
+
+TEST(theControllerComesBackWithoutAPatch) {
+    const HiddenGame hidden(builds[0]);
+    Process process(1);
+    process.lookAtCode(); /* from here on, a patch fails */
+    constexpr uint64_t trampoline = 0x2000;
+    constexpr uint64_t direct = 0x3000;
+    PadGuard guard(process, {.slot = hidden.game().address(addresses::padSlot),
+                             .system = HiddenGame::systemRoutine,
+                             .trampoline = trampoline,
+                             .direct = direct});
+    CHECK(guard.poll() == PadGuard::State::Removed);
+    CHECK(guard.poll() == PadGuard::State::Restored);
+    CHECK_EQUAL(hidden.get(addresses::padSlot), direct);
+}
+
+TEST(theHookTellsWhereTheControllerWent) {
+    const HiddenGame hidden(builds[0]);
+    const auto trampolines = std::make_unique<Trampolines>();
+    const std::optional<PadHook> hook = installDataHooks(hidden.game(), coreWith(*trampolines));
+    CHECK(hook.has_value());
+    if (hook) {
+        CHECK_EQUAL(hook->slot, hidden.game().address(addresses::padSlot));
+        CHECK_EQUAL(hook->trampoline, hidden.get(addresses::padSlot));
+        CHECK_EQUAL(hook->direct, 0); /* as the console's function is not known here */
     }
 }

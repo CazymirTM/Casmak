@@ -44,7 +44,7 @@ TEST(resetLayoutRestoresIt) {
 }
 
 TEST(colorsOfAPartCanBeChanged) {
-    test::start("accent=2\n");
+    test::start("accent=3\n");
     test::openMenu();
     CHECK(test::choose("Settings Menu"));
     CHECK(test::choose("Colours & Fonts"));
@@ -237,4 +237,20 @@ TEST(hotkeysUseARowWhileR3IsHeld) {
     test::press(test::openCombo); /* this one opens the menu */
     CHECK(isMenuOpen());
     CHECK(test::game.help.empty());
+}
+
+/* The bar alone hardly differs from the panel when the scene behind it is bright. */
+TEST(theCasmakThemeIsTheFirstOneAndHasAWhiteEdge) {
+    test::start();
+    CHECK_EQUAL(config.theme.accent, 0);
+    CHECK_EQUAL(accentNames[0], "Casmak");
+    CHECK_EQUAL(accents[0].edge, 0xFFFFFF);
+}
+
+TEST(theAboutPageHasTheCredits) {
+    test::start();
+    test::openMenu();
+    CHECK(test::choose("About"));
+    CHECK(test::shows("CeZeY22"));
+    CHECK(test::shows("OpenLeonidaMenu by jamesst20"));
 }

@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "ol_loader/game.hpp"
+#include "ol_loader/pad_guard.hpp"
 #include "ol_loader/shared_memory.hpp"
 
 /* The steps that put the core into the game, in order. Each logs what it did or what went wrong. There is another way
@@ -39,11 +40,11 @@ struct LoadedCore {
 std::optional<LoadedCore> loadCore(Game &game);
 
 /* Points the game's frame, controller, render, image and sound calls at the core. If one fails, those
- * already in place are undone. */
-bool installHooks(const Game &game, const LoadedCore &core);
+ * already in place are undone. Returns what a PadGuard needs. */
+std::optional<PadHook> installHooks(const Game &game, const LoadedCore &core);
 
 /* The same for a game that hides its code. Lets the core run, and changes only addresses in the game's data. Its
  * scripts give the frames. */
-bool installDataHooks(const Game &game, const LoadedCore &core);
+std::optional<PadHook> installDataHooks(const Game &game, const LoadedCore &core);
 
 } // namespace ol::loader

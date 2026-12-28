@@ -22,8 +22,7 @@ struct Game {
 enum class GameState : uint8_t {
     Ready,
     Missing,
-    NotReady,    /* still loading, or changed by another tool */
-    Unsupported, /* no offsets for this version */
+    NotReady, /* still loading, of a version without offsets, or changed by another tool */
 };
 
 struct GameCheck {
@@ -34,7 +33,7 @@ struct GameCheck {
 };
 
 /* Finds the game, picks the offsets for its title and version, and checks that they fit the running
- * code. Only reads. */
+ * code. When the version is not a known one, picks those that fit the code. Only reads. */
 GameCheck checkGame();
 
 /* Whether a slot in the game's data holds the game's own routine, or one that another tool put there and that a hook

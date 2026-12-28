@@ -77,12 +77,6 @@ std::optional<Game> waitForGame() {
             notify("Game found. The menu loads in story mode.");
             return check.game;
 
-        case GameState::Unsupported:
-            log("probe: ", check.detail, "; nothing was written");
-            logSupported();
-            notify("Game version ", check.version, " is not supported.");
-            return std::nullopt;
-
         case GameState::Missing:
             if (loading > 0ms) {
                 log("probe: the game closed while starting; nothing was written");
@@ -106,6 +100,11 @@ std::optional<Game> waitForGame() {
                 log("probe: ", check.detail);
                 logMismatches(check.game);
                 log("probe: not ready; nothing was written");
+                if (!check.game.build && !check.version.empty()) {
+                    logSupported();
+                    notify("Game version ", check.version, " is not supported. See loader.log.");
+                    return std::nullopt;
+                }
                 notify("The menu does not fit this game. See loader.log.");
                 return std::nullopt;
             }

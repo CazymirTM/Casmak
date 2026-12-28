@@ -25,8 +25,8 @@ TEST(defaultPlace) {
     CHECK_EQUAL(panel.frame.x, 2804.0F);
     CHECK_EQUAL(panel.frame.y, 367.0F);
     CHECK_EQUAL(panel.frame.width, 805.0F);
-    CHECK_EQUAL(panel.frame.height, 218.0F + (18.0F * 64.0F) + 75.0F);
-    CHECK_EQUAL(panel.header.height, 218.0F);
+    CHECK_EQUAL(panel.frame.height, 253.0F + (18.0F * 64.0F) + 75.0F);
+    CHECK_EQUAL(panel.header.height, 253.0F);
     CHECK_EQUAL(panel.firstRow.height, 64.0F);
     CHECK_EQUAL(panel.footer.height, 75.0F);
     CHECK_EQUAL(panel.footer.bottom(), panel.frame.bottom());

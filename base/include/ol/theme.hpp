@@ -81,13 +81,13 @@ namespace layout {
 inline constexpr IntRange scale = {.min = 80, .max = 150, .step = 5, .initial = 115};
 inline constexpr IntRange width = {.min = 560, .max = 1000, .step = 20, .initial = 700};
 inline constexpr IntRange rows = {.min = 6, .max = mostRows, .step = 1, .initial = mostRows};
-inline constexpr IntRange header = {.min = 70, .max = 300, .step = 10, .initial = 190};
+inline constexpr IntRange header = {.min = 70, .max = 300, .step = 10, .initial = 220};
 inline constexpr IntRange row = {.min = 44, .max = 80, .step = 2, .initial = 56};
 inline constexpr IntRange radius = {.min = 0, .max = 40, .step = 2, .initial = 15};
 inline constexpr IntRange offsetX = {.min = -1600, .max = 1600, .step = 20, .initial = 0};
 inline constexpr IntRange offsetY = {.min = -260, .max = 1200, .step = 10, .initial = 0};
-inline constexpr IntRange barOpacity = {.min = 0, .max = 100, .step = 5, .initial = 35};
-inline constexpr IntRange backgroundOpacity = {.min = 0, .max = 100, .step = 5, .initial = 40};
+inline constexpr IntRange barOpacity = {.min = 0, .max = 100, .step = 5, .initial = 60};
+inline constexpr IntRange backgroundOpacity = {.min = 0, .max = 100, .step = 5, .initial = 55};
 
 } // namespace layout
 
@@ -116,6 +116,7 @@ struct Accent {
     uint32_t right = 0;
     uint32_t background = 0x0A0A0A;
     uint32_t text = 0xFFFFFF;
+    uint32_t edge = noColor; /* around the selected row, or noColor for the ones of the bar */
 };
 
 /* Provided by menu/theme.cpp: the color themes to choose from, in the same order. The names end with nullptr. */

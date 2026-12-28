@@ -25,4 +25,8 @@ bool Process::patch(uint64_t address, Bytes bytes) const {
     return write(address, bytes);
 }
 
+bool Process::replaceAddress(uint64_t place, uint64_t before, uint64_t after) const {
+    return read<uint64_t>(place) == before && write(place, bytesOf(after));
+}
+
 void ol::loader::detail::logLine(const char * /*line*/) {}
