@@ -79,24 +79,25 @@ TEST(knowsEachVersionWithoutItsCode) {
         fakeProcess.version.clear(); /* then the size of the code has to tell */
         const GameCheck guessed = checkGame();
         CHECK(guessed.state == GameState::Ready);
-        CHECK(guessed.game.build == &build);
+        /* Some versions have the same code, and then any of them will do. */
+        CHECK(guessed.game.build && std::ranges::equal(guessed.game.build->value, build.value));
     }
 }
 
 TEST(takesAnUnlistedVersionWithKnownCode) {
     for (const Build &build : builds) {
         const HiddenGame hidden(build);
-        fakeProcess.version = "01.003.002";
+        fakeProcess.version = "01.003.009";
         const GameCheck check = checkGame();
         CHECK(check.state == GameState::Ready);
         CHECK(check.game.build == &build);
-        CHECK(check.detail.find("calls itself 01.003.002") != std::string::npos);
+        CHECK(check.detail.find("calls itself 01.003.009") != std::string::npos);
     }
 }
 
 TEST(refusesAnUnlistedVersionWithOtherCode) {
     const HiddenGame hidden(builds[0]);
-    fakeProcess.version = "01.003.002";
+    fakeProcess.version = "01.003.009";
     hidden.put(addresses::soundSlot, hidden.game().address(addresses::imageRoutine));
     CHECK(checkGame().state == GameState::NotReady);
 
@@ -111,7 +112,7 @@ TEST(refusesAnUnlistedVersionWithOtherCode) {
     const GameCheck check = checkGame();
     CHECK(check.state == GameState::NotReady);
     CHECK(check.game.build == nullptr);
-    CHECK(check.detail.find("01.003.002 is not supported") != std::string::npos);
+    CHECK(check.detail.find("01.003.009 is not supported") != std::string::npos);
 }
 
 TEST(waitsUntilTheSlotsAreFilled) {
