@@ -24,18 +24,27 @@ enum class ClothesSlot : uint32_t {
     Jackets = textKeyOf("jackets"),
     Gilets = textKeyOf("gilets"),
     BodyArmour = textKeyOf("armortorso"),
+    ArmourArms = textKeyOf("armorarm"),
+    Vests = textKeyOf("vests"),
+    Coats = textKeyOf("coats"),
 
     /* Bottoms */
     Trousers = textKeyOf("pants"),
     Shorts = textKeyOf("shorts"),
     Skirts = textKeyOf("skirts"),
     BaseBottoms = textKeyOf("basebottoms"),
+    ArmourLegs = textKeyOf("armorleg"),
+    Undies = textKeyOf("undies"),
+    Underwear = textKeyOf("underwear"),
 
     /* In one piece */
     Dresses = textKeyOf("dress"),
     Overalls = textKeyOf("fullbody"),
     Swimsuits = textKeyOf("swimsuit"),
     Costumes = textKeyOf("costume"),
+    Bodysuit = textKeyOf("bodysuit"),
+    Lingerie = textKeyOf("lingerie"),
+    Towel = textKeyOf("towel"),
 
     /* Feet */
     Shoes = textKeyOf("shoes"),
@@ -69,6 +78,23 @@ enum class ClothesSlot : uint32_t {
     LeftBrowPiercings = 0xc003799b,
     RightBrowPiercings = 0x5c2426fa,
     Grillz = 0xb1b19590,
+    Anklets = textKeyOf("anklets"),
+    Aprons = textKeyOf("aprons"),
+    BackPacks = textKeyOf("backpacks"),
+    Badges = textKeyOf("badges"),
+    BagStraps = textKeyOf("bagstraps"),
+    Camera = textKeyOf("camera"),
+    Cape = textKeyOf("cape"),
+    GunStraps = textKeyOf("gunstraps"),
+    HolstersLeg = textKeyOf("holstersleg"),
+    Lights = textKeyOf("lights"),
+    Medical = textKeyOf("medical"),
+    Slings = textKeyOf("slings"),
+    Suspenders = textKeyOf("suspenders"),
+    Tapes = textKeyOf("tapes"),
+    Wigs = textKeyOf("wigs"),
+    Neckwear = textKeyOf("neckwear"),
+    HairAccessories = textKeyOf("hairaccessories"),
 
     /* Hair */
     Hair = textKeyOf("hair"),
@@ -171,9 +197,10 @@ class Clothes {
     /* Whether they wear clothes for men or for women. */
     [[nodiscard]] MadeFor madeFor() const;
 
-    /* Takes off what is in some slots and puts on some pieces, which also replace what is in their slots. Whoever would
-     * be left without clothes gets some. This takes some frames. Returns false when the last change is still on its
-     * way, or when the game refuses this one. */
+    /* Takes off what is in some slots and puts on some pieces, which also replace what is in their slots.
+     * Whoever is dressed gets some clothes instead of being
+     * left without. This takes some frames. Returns false when the last change is still on its way, or when the game
+     * refuses this one. */
     bool change(List<const ClothesPiece> putOn, List<const ClothesSlot> takeOff) const;
 
     bool putOn(const ClothesPiece &piece) const { return change({&piece, 1}, {}); }

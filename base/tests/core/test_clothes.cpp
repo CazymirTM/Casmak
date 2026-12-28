@@ -163,6 +163,38 @@ TEST(neverLeavesSomebodyWithoutClothes) {
     CHECK(town.wardrobe.worn() == Ids({Blouse, Jeans, Nose}));
 }
 
+TEST(buildsAnOutfitPieceByPieceAfterTakingEverythingOff) {
+    test::start();
+    Town town;
+    town.wardrobe.sell(3, ClothesSlot::Hair, FakeWardrobe::men, FakeWardrobe::body);
+    town.wardrobe.wear({Nose, 3, Tee, Chinos});
+    CHECK(clothes().strip());
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({3, Nose}));
+
+    /* Putting on a top does not bring back the trousers that were taken off. */
+    CHECK(clothes().putOn({.id = Shirt, .slot = ClothesSlot::Shirts}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({3, Nose, Shirt}));
+    CHECK(clothes().putOn({.id = Chinos, .slot = ClothesSlot::Trousers}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({3, Chinos, Nose, Shirt}));
+}
+
+TEST(stripsEveryGarmentSlot) {
+    test::start();
+    test::FakeWardrobe wardrobe;
+    wardrobe.add(1, ClothesSlot::Undies);
+    wardrobe.add(2, ClothesSlot::Towel);
+    wardrobe.add(3, ClothesSlot::Aprons);
+    wardrobe.add(4, ClothesSlot::BackPacks);
+    wardrobe.sell(5, ClothesSlot::Hair, FakeWardrobe::men, FakeWardrobe::body);
+    wardrobe.wear({1, 2, 3, 4, 5});
+    CHECK(clothes().strip());
+    test::frame();
+    CHECK(wardrobe.worn() == Ids({5}));
+}
+
 TEST(putsSomethingUnderAJacket) {
     test::start();
     Town town;
