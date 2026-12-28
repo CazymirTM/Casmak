@@ -207,6 +207,19 @@ TEST(putsSomethingUnderAJacket) {
     CHECK(town.wardrobe.worn() == Ids({Tee, Chinos, Nose, Shirt}));
 }
 
+TEST(keepsAWholeOutfitTogether) {
+    test::start();
+    Town town;
+    town.wardrobe.wear({Nose, Tee, Chinos});
+    const ClothesPiece outfit[] = {
+        {.id = Shirt, .slot = ClothesSlot::Shirts},
+        {.id = Blazer, .slot = ClothesSlot::Jackets},
+    };
+    CHECK(clothes().change(outfit, {}));
+    test::frame();
+    CHECK(town.wardrobe.worn() == Ids({Tee, Chinos, Nose, Shirt, Blazer}));
+}
+
 TEST(saysWhenTheGameRefusesClothes) {
     test::start();
     Town town;

@@ -514,6 +514,8 @@ class Tailor {
         }
         for (const ClothesPiece &piece : putOn) {
             removeRivalsOf(piece.slot);
+        }
+        for (const ClothesPiece &piece : putOn) {
             if (!add(piece)) {
                 return false;
             }
