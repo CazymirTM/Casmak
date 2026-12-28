@@ -25,6 +25,7 @@ void (*onFrame)();
 void (*onRender)();
 void (*onHudGone)();
 void (*onPictures)();
+uint64_t car;
 
 namespace {
 
@@ -93,20 +94,55 @@ constexpr Page picturePage = {
     .hasFixedRows = true,
 };
 
+constexpr CatalogEntry fastCars[] = {{.name = "Rocket", .id = 11}, {.name = "Comet", .id = 12}};
+constexpr CatalogEntry slowCars[] = {{.name = "Tractor", .id = 21}, {.name = "Truck", .id = 22}};
+constexpr CatalogGroup carGroups[] = {{.name = "Fast", .entries = fastCars}, {.name = "Slow", .entries = slowCars}};
+constexpr Catalog garage = {.groups = carGroups, .choose = [](const CatalogEntry &entry) { car = entry.id; }};
+Page garagePage = {
+    .title = "Garage",
+    .opened = [](const Page & /*page*/) { garage.open(garagePage); },
+    .keepsRows = true,
+};
+
+constexpr CatalogEntry smallBoats[] = {{.name = "Canoe", .id = 31}};
+constexpr CatalogGroup boatGroups[] = {{.name = "Small", .entries = smallBoats}};
+constexpr Catalog harbor = {.groups = boatGroups, .choose = [](const CatalogEntry &entry) { car = 1000 + entry.id; }};
+Page harborPage = {
+    .title = "Harbor",
+    .opened = [](const Page & /*page*/) { harbor.open(harborPage); },
+    .keepsRows = true,
+};
+
+constexpr Page nearbyPage = {.title = "Nearby", .items = innerItems, .opened = [](const Page & /*page*/) {}};
+
 constexpr Item mainItems[] = {
     Submenu("Inner", innerPage),
     Number("Scale", config.theme.scale, layout::scale, "%"),
     Submenu("Pictures", picturePage),
     Submenu("Wheel", quickWheelPage),
+    Submenu("Quick access", quickAccessPage),
+    Submenu("Hotkeys", hotkeysPage),
+    Submenu("Garage", garagePage),
+    Submenu("Harbor", harborPage),
+    Submenu("Nearby", nearbyPage),
 };
 constexpr Page mainPage = {.title = "Main Page", .items = mainItems};
 
-const Feature *features[] = {&emptyFeature, &feature, &emptyFeature};
+const Feature *features[] = {
+    &emptyFeature, &feature, &emptyFeature, &emptyFeature, &emptyFeature, &emptyFeature,
+};
 
 } // namespace
 
 void useQuickWheel(bool on) {
     features[2] = on ? &quickWheelFeature : &emptyFeature;
+}
+
+void useShortcuts(bool on) {
+    useQuickWheel(on);
+    features[3] = on ? &quickAccessFeature : &emptyFeature;
+    features[4] = on ? &hotkeysFeature : &emptyFeature;
+    features[5] = on ? &pinsFeature : &emptyFeature;
 }
 
 } // namespace test

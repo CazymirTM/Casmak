@@ -35,7 +35,8 @@ constexpr Route routes[] = {
     {"/v1/menu/open", "POST", Call::Open},     {"/v1/menu/close", "POST", Call::Close},
     {"/v1/menu/button", "POST", Call::Button}, {"/v1/set", "POST", Call::Set},
     {"/v1/picture", "GET", Call::Picture},     {"/v1/press", "POST", Call::Press},
-    {"/v1/teleport", "POST", Call::Teleport},
+    {"/v1/teleport", "POST", Call::Teleport},  {"/v1/shortcuts", "GET", Call::Shortcuts},
+    {"/v1/shortcuts/add", "POST", Call::Add},  {"/v1/shortcuts/remove", "POST", Call::Remove},
 };
 
 /* Reads what a request says into the one for the core. Nothing may be missing or of another kind. */
@@ -63,6 +64,17 @@ class Fields {
         const auto *const value = found != fields_.end() ? std::get_if<double>(&found->second) : nullptr;
         out = value ? static_cast<float>(*value) : 0.0F;
         return value && *value >= -mostAway && *value <= mostAway;
+    }
+
+    /* In a list, from 0. It may be missing. */
+    bool placeInList(ApiBox::Request &out) const {
+        constexpr double most = 1000.0;
+        const auto found = fields_.find("place");
+        out.hasPlace = found != fields_.end() ? 1 : 0;
+        const auto *const value = out.hasPlace != 0 ? std::get_if<double>(&found->second) : nullptr;
+        const bool isGood = value && *value >= 0.0 && *value <= most;
+        out.place = isGood ? static_cast<int32_t>(*value) : 0;
+        return isGood || out.hasPlace == 0;
     }
 
     [[nodiscard]] bool has(const char *name) const { return fields_.contains(name); }
@@ -109,6 +121,15 @@ std::optional<ApiBox::Request> requestFor(Call call, const Fields &fields) {
     case Call::Press:
         isGood = fields.text("path", request.path, true) && fields.text("row", request.row) &&
                  (call == Call::Press || fields.value(request));
+        break;
+    case Call::Add:
+        isGood = fields.text("list", request.list) && fields.text("path", request.path, true) &&
+                 fields.text("row", request.row) && fields.text("button", request.button, true) &&
+                 fields.placeInList(request);
+        break;
+    case Call::Remove:
+        isGood = fields.text("list", request.list) && fields.text("path", request.path, true) &&
+                 fields.text("row", request.row, fields.has("button")) && fields.text("button", request.button, true);
         break;
     case Call::Picture:
         isGood = fields.picture(request.picture);

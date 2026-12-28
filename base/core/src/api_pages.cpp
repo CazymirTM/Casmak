@@ -32,41 +32,6 @@ constexpr NamedButton namedButtons[] = {
     {.name = "r3", .button = buttons::r3, .picture = gfx::ButtonPicture::R3},
 };
 
-/* FNV-1a, which goes on from the hash of what came before. */
-constexpr uint32_t hashStart = 0x811c9dc5;
-
-uint32_t hashMore(uint32_t hash, const char *text) {
-    for (; *text != '\0'; text++) {
-        hash = (hash ^ static_cast<uint8_t>(*text)) * 0x01000193;
-    }
-    return hash;
-}
-
-uint32_t hashMore(uint32_t hash, uint32_t number) {
-    return (hash ^ number) * 0x01000193;
-}
-
-const char *kindOf(const Item &item) {
-    switch (item.kind()) {
-    case ItemKind::Section:
-        return "section";
-    case ItemKind::Action:
-        return "action";
-    case ItemKind::Toggle:
-        return "toggle";
-    case ItemKind::Number:
-    case ItemKind::Decimal:
-        return "number";
-    case ItemKind::Choice:
-        return "choice";
-    case ItemKind::Submenu:
-        return item.confirmFunction() ? "action" : "page";
-    case ItemKind::Info:
-        return item.confirmFunction() ? "action" : "info";
-    }
-    return "info";
-}
-
 /* The range of a number and the names of a choice. */
 void writeLimits(JsonWriter &json, const Item &item) {
     if (item.kind() == ItemKind::Number) {
@@ -119,84 +84,19 @@ void writeButtons(JsonWriter &json, const Navigation &navigation) {
     });
 }
 
-/* Takes the first name off a path. Returns false for one that is empty or too long. */
-bool takeName(const char *&path, char (&name)[rowIdCapacity]) {
-    TextWriter out(name);
-    while (*path != '\0' && *path != pathDivider) {
-        out.append(*path++);
-    }
-    if (*path == pathDivider) {
-        path++;
-    }
-    return out.length() > 0 && !out.isFull();
-}
-
 bool isShown(const Navigation &navigation, const char *path) {
     char shown[pathSize];
     TextWriter out(shown);
     return navigation.isOpen() && writePathOf(out, navigation) && sameText(shown, path);
 }
 
-bool opensUnseen;
-
-void openUnseen(const Page &page) {
-    if (page.opened) {
-        opensUnseen = true;
-        page.opened(page);
-        opensUnseen = false;
-    }
-}
-
 } // namespace
 
-bool isOpeningUnseen() {
-    return opensUnseen;
-}
-
-ApiPage openApiPage(const Navigation &navigation, const char *path) {
-    ApiPage found = {.page = &menuDefinition.firstPage};
+FoundPage openApiPage(const Navigation &navigation, const char *path) {
     if (isShown(navigation, path)) {
-        const auto levels = navigation.levels();
-        found.page = navigation.top().page;
-        for (int32_t i = 1; i < levels.size() && i <= ApiPage::mostSteps; i++) {
-            found.steps[found.stepCount++] = levels[i].openedFrom;
-        }
-        return found;
+        return {.page = navigation.top().page, .isSteady = navigation.top().isSteady};
     }
-    while (true) {
-        const Page &page = *found.page;
-        openUnseen(page);
-        if (*path == '\0') {
-            return found;
-        }
-        char name[rowIdCapacity];
-        const Item *const row = takeName(path, name) ? findRowById(page, name) : nullptr;
-        if (!row || row->kind() != ItemKind::Submenu || !row->isAvailable() || found.stepCount == ApiPage::mostSteps) {
-            return {};
-        }
-        found.steps[found.stepCount++] = static_cast<int32_t>(row - page.items.begin());
-        found.page = &row->page();
-    }
-}
-
-ShownRows::ShownRows(const Navigation &navigation)
-    : navigation_(navigation), before_(hashOfRows(*navigation.top().page)) {}
-
-ShownRows::~ShownRows() {
-    if (hashOfRows(*navigation_.top().page) == before_) {
-        return;
-    }
-    for (const Navigation::Level &level : navigation_.levels()) {
-        openUnseen(*level.page);
-    }
-}
-
-uint32_t hashOfRows(const Page &page) {
-    uint32_t hash = hashMore(hashMore(hashStart, page.title), static_cast<uint32_t>(page.items.size()));
-    for (const Item &item : page.items) {
-        hash = hashMore(hashMore(hash, item.label()), static_cast<uint32_t>(item.kind()));
-    }
-    return hash;
+    return openPage(path);
 }
 
 uint32_t hashOfValue(const Item &item) {
@@ -215,17 +115,32 @@ uint32_t hashOfValue(const Item &item) {
 }
 
 bool writePathOf(TextWriter &out, const Navigation &navigation) {
-    const auto levels = navigation.levels();
-    for (int32_t i = 1; i < levels.size(); i++) {
-        if (levels[i].id[0] == '\0') {
-            return false;
-        }
-        if (i > 1) {
-            out.append(pathDivider);
-        }
-        out.append(levels[i].id);
+    const Navigation::Level &level = navigation.top();
+    if (level.hasPath) {
+        out.append(level.path.text);
     }
-    return true;
+    return level.hasPath;
+}
+
+const char *kindOf(const Item &item) {
+    switch (item.kind()) {
+    case ItemKind::Section:
+        return "section";
+    case ItemKind::Action:
+        return "action";
+    case ItemKind::Toggle:
+        return "toggle";
+    case ItemKind::Number:
+    case ItemKind::Decimal:
+        return "number";
+    case ItemKind::Choice:
+        return "choice";
+    case ItemKind::Submenu:
+        return item.confirmFunction() ? "action" : "page";
+    case ItemKind::Info:
+        return item.confirmFunction() ? "action" : "info";
+    }
+    return "info";
 }
 
 void writeValue(JsonWriter &json, const Item &item) {

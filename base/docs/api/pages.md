@@ -105,7 +105,8 @@ R3 searches the shown page and the ones below it. It leaves out pages with an `o
 `keepsRows` that it fills them with the same rows each time, such as those of a catalog, or with `hasFixedRows` that it
 only looks up the values of rows that are always there. Both are called again before a found row is used.
 
-The [quick wheel](quick-wheel.md) only takes rows of pages without that function, or with `hasFixedRows`.
+The player can only [add rows to something](shortcuts.md) from pages without that function, or with `hasFixedRows` or
+`keepsRows`.
 
 ## Pictures
 

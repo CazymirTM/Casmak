@@ -12,6 +12,7 @@
 #include "core/preview.hpp"
 #include "core/render.hpp"
 #include "core/search.hpp"
+#include "core/shortcuts.hpp"
 #include "core/spawn.hpp"
 #include "core/store.hpp"
 #include "core/tasks.hpp"
@@ -52,6 +53,8 @@ struct PadState {
     Atomic<int32_t> readsSinceTick;
     Atomic<uint32_t> wheelCombo;   /* which opens the quick wheel, or 0 */
     Atomic<uint32_t> wheelButtons; /* that it uses while it is open */
+    Atomic<uint32_t> hotkeyHold;   /* what is held together with a hotkey, or 0 */
+    Atomic<uint32_t> hotkeys;      /* the buttons that have a row */
     Atomic<bool> wheelStick;       /* whether it has the right stick */
     /* For the diagnostics. Two reads at once may count as one. */
     Atomic<uint32_t> reads;
@@ -213,11 +216,17 @@ bool isHeldByKeyboard(bool canShow) {
 
 /* Returns whether the player used a row on it. */
 bool updateQuickWheel(bool canShow) {
+    if (isArrangingWheel()) {
+        const uint32_t others = takeApiButtons();
+        controller.held |= others;
+        controller.pressed |= others;
+    }
     const HideRule rule = pad.hideRule.load();
     const WheelFrame frame = updateWheel(controller, {
                                                          .canShow = canShow,
                                                          .isMenuOpen = navigation.isOpen(),
                                                          .openCombo = navigation.openCombo(),
+                                                         .hotkeyHold = hotkeyHold(),
                                                          .claimed = (rule.holder & buttons::r3) != 0 ? rule.hidden : 0,
                                                      });
     input = frame.input;
@@ -228,6 +237,26 @@ bool updateQuickWheel(bool canShow) {
     pad.wheelButtons.store(wheelButtonsToHide());
     pad.wheelStick.store(wheelTakesRightStick());
     return frame.used;
+}
+
+/* Returns whether the player used one. */
+bool updateHotkeys(bool canShow) {
+    const uint32_t hold = hotkeyHold();
+    const bool canUse = hold != 0 && canShow && !navigation.isOpen() && !isTyping();
+    pad.hotkeyHold.store(canUse ? hold : 0);
+    pad.hotkeys.store(usedHotkeys());
+    if (!canUse || (input.held & hold) != hold) {
+        return false;
+    }
+    const RowPath path = pressedHotkey(input);
+    input = withoutButtons(input, usedHotkeys());
+    if (!path) {
+        return false;
+    }
+    if (const RowUse use = useHotkey(path); use.result == UsedRow::Opens) {
+        navigation.openAt({use.page.steps, use.page.stepCount});
+    }
+    return true;
 }
 
 void typeNumber(const Item &item) {
@@ -246,7 +275,8 @@ void typeNumber(const Item &item) {
 bool updateNavigation(bool canShow) {
     navigation.setOpenCombo(openComboButtons());
     navigation.setSearchButton(searchButton());
-    navigation.setWheelButton(wheelRowButton());
+    navigation.setAddButton(addRowButton());
+    navigation.setHotkeyHold(hotkeyHold());
     navigation.setTyping(areKnown(needs<typingNeeds>));
     navigation.setCategories(config.theme.style == static_cast<int32_t>(MenuStyle::Categories));
     if (navigation.isOpen() && isHeldByKeyboard(canShow)) {
@@ -268,10 +298,10 @@ bool updateNavigation(bool canShow) {
         if (events.typed) {
             typeNumber(*events.typed);
         }
-        if (const Navigation::Level &level = navigation.top();
-            events.wheeled && level.page->items.contains(level.cursor)) {
-            changeWheel(originOf(*level.page, level.page->items[level.cursor]));
+        if (events.added) {
+            showAddTo(navigation);
         }
+        followRequests(navigation);
         return events.closed;
     }
     const bool closed = navigation.isOpen();
@@ -305,6 +335,7 @@ void runFrame() {
     /* The open menu takes over the controller, so it may only be open while it is on screen. */
     const bool canShow = isInPlay() && isRenderReady();
     const bool usedWheel = updateQuickWheel(canShow);
+    const bool usedHotkey = updateHotkeys(canShow);
     nextStickPart = wholeStick;
     nextPretendedStick = {};
     const Input all = input;
@@ -327,7 +358,7 @@ void runFrame() {
     menuButtons.store(navigation.usedButtons());
 
     fitOffsets(config.theme);
-    if (closedByPlayer || closedByOther || usedWheel || isTimeToSave()) {
+    if (closedByPlayer || closedByOther || usedWheel || usedHotkey || isTimeToSave()) {
         saveSettings();
     }
 
@@ -415,6 +446,8 @@ void startCore(const Host *host) {
     pad.readsSinceTick.store(0);
     pad.wheelCombo.store(0);
     pad.wheelButtons.store(0);
+    pad.hotkeyHold.store(0);
+    pad.hotkeys.store(0);
     pad.wheelStick.store(false);
     pad.reads.store(0);
     pad.seen.store(0);
@@ -446,6 +479,7 @@ void startCore(const Host *host) {
     resetTeleport();
     resetTasks();
     resetWatcher();
+    resetShortcuts();
     resetWheel();
     resetApi();
     waitsForRelease = false;
@@ -520,12 +554,17 @@ PadAnswer ol_core_pad(uint32_t held, int8_t leftX, int8_t leftY, int8_t rightX, 
     if (menuOpen.load()) {
         hidden |= menuButtons.load();
     }
+    const uint32_t hotkeyHold = pad.hotkeyHold.load();
+    const bool isHotkey = hotkeyHold != 0 && (held & hotkeyHold) == hotkeyHold;
+    if (isHotkey) {
+        hidden |= pad.hotkeys.load();
+    }
     const uint32_t combo = openCombo.load();
-    if (combo != 0 && (held & combo) == combo) {
+    if (!isHotkey && combo != 0 && (held & combo) == combo) {
         hidden |= combo;
     }
     const uint32_t wheel = pad.wheelCombo.load();
-    if ((held & wheel) == wheel && (held & ~previous & wheel) != 0) {
+    if (!isHotkey && (held & wheel) == wheel && (held & ~previous & wheel) != 0) {
         hidden |= wheel;
     }
     hidden |= pad.wheelButtons.load();

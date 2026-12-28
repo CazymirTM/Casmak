@@ -33,6 +33,14 @@ curl -N http://<console>:8114/v1/events
 | `POST /v1/press` | What Cross does on a row |
 | `POST /v1/teleport` | Takes the player to a place. Without `z` it lands on the ground |
 
+### What the player added: quick access, wheel, hotkeys, pins
+
+| Request | What it does |
+|---|---|
+| `GET /v1/shortcuts` | All of them |
+| `POST /v1/shortcuts/add` | Adds a row to one, or moves it there |
+| `POST /v1/shortcuts/remove` | Takes a row off one |
+
 ### Everything else
 
 | Request | What it does |
@@ -117,6 +125,7 @@ data: {"path": "self_menu", "row": "god_mode", "label": "God mode", "value": tru
 | `selected` | The cursor moved | `selected`, `buttons` |
 | `value` | A value changed, from the TV, a shortcut or a program | `path`, `row`, `label`, `value` |
 | `message` | The menu told the player something | `text` |
+| `shortcuts` | The player or a program changed quick access, the wheel, a hotkey or a pin | `list` |
 | `game` | The player got into or out of the game | `inGame` |
 
 - There is no event per feature. There are hundreds, and each fork has its own. A program looks at `row` instead.
@@ -162,7 +171,38 @@ A browser connects again by itself. Other programs have to do that themselves.
 Some rows ask first, such as "Press again to clear this slot". The first press returns that text as `message`, and the
 program sends the press again when the user agrees.
 
-### When it does not work
+## Quick access, wheel, hotkeys and pins
+
+`GET /v1/shortcuts` has the rows in their order. A menu without one of them leaves its list out.
+
+```json
+{
+  "quick_access": [
+    {"path": "self_menu", "row": "god_mode", "kind": "toggle", "label": "God mode", "value": true}
+  ],
+  "wheel": [],
+  "hotkeys": [
+    {"button": "up", "path": "self_menu", "row": "full_heal", "kind": "action", "label": "Full heal"},
+    {"button": "down"}
+  ],
+  "pins": [{"path": "self_menu", "row": "old_row", "gone": true}]
+}
+```
+
+`path` and `row` work in every other request too. `gone` is `true` for a row that the menu no longer has.
+
+```json
+{"list": "wheel", "path": "self_menu", "row": "god_mode", "place": 0}
+{"list": "hotkeys", "path": "self_menu", "row": "god_mode", "button": "up"}
+```
+
+- `place` counts from 0. Without it, a new row comes last. With it, a row that is there already moves.
+- A hotkey needs a `button`: `up`, `down`, `left`, `right`, `l1`, `l2`, `cross`, `circle`, `square` or `triangle`. **It
+  replaces the row that was on it**, so ask the user first. The player holds R3 and R1 with it.
+- `remove` takes the same fields. For a hotkey, `list` and `button` are enough.
+- Both answer with all lists, as they are now.
+
+## When it does not work
 
 ```json
 {"ok": false, "error": "row_gone", "message": "This row is not there any more."}
@@ -174,8 +214,10 @@ program sends the press again when the user agrees.
 | 404 | `page_gone`, `row_gone` | The path or row does not exist now |
 | 404 | `picture_gone` | The game does not have this picture |
 | 409 | `not_in_game` | A loading screen, or no save loaded |
-| 409 | `not_now` | The menu is closed or does not use this button |
+| 409 | `not_now` | The menu is closed or does not use this button, or the player has the wheel open |
 | 409 | `not_available` | Not in this version of the game |
+| 409 | `not_addable` | A slider for a hotkey or the wheel, or a row of a page with `changes` |
+| 409 | `full` | There is no room for more rows |
 | 503 | `busy` | Too many requests wait, or the game did not answer in time, such as in its pause menu |
 
 A program goes by `error`. `message` is for the user.

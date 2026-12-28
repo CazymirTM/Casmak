@@ -29,7 +29,13 @@ extern void (*onRender)();
 extern void (*onHudGone)();
 extern void (*onPictures)(); /* the page with the pictures is opened */
 
+/* The last car that was chosen from the catalog. */
+extern uint64_t car;
+
 /* Whether the menu has the quick wheel. Set it before test::start. */
 void useQuickWheel(bool on);
+
+/* The same for all that a row can be added to. */
+void useShortcuts(bool on);
 
 } // namespace ol::test

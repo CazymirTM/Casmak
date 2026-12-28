@@ -40,6 +40,7 @@
 #include "ol/scheduler.hpp"
 #include "ol/script_items.hpp"
 #include "ol/settings.hpp"
+#include "ol/shortcuts.hpp"
 #include "ol/text.hpp"
 #include "ol/theme.hpp"
 #include "ol/types.hpp"

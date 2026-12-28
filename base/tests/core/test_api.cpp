@@ -368,3 +368,105 @@ TEST(sendsMessagesWithoutTheCodesOfTheGame) {
     test::frame();
     CHECK_EQUAL(events(), "");
 }
+
+/* --- Rows that the player added somewhere ----------------------------------------------------- */
+
+namespace {
+
+ApiBox::Request inList(ApiBox::Call call, const char *list, const char *path = "", const char *row = "",
+                       const char *button = "") {
+    ApiBox::Request change = request(call, path, row);
+    copyText(change.list, list);
+    copyText(change.button, button);
+    return change;
+}
+
+class Shortcuts {
+  public:
+    explicit Shortcuts(const char *settings = "") {
+        test::useShortcuts(true);
+        test::start(settings);
+    }
+    Shortcuts(const Shortcuts &) = delete;
+    Shortcuts &operator=(const Shortcuts &) = delete;
+    ~Shortcuts() { test::useShortcuts(false); }
+};
+
+} // namespace
+
+TEST(listsWhatThePlayerAdded) {
+    using Call = ApiBox::Call;
+    {
+        const Shortcuts shortcuts("quick_access=inner/flag|inner/gone\nhotkey_r1_l1=garage/fast/comet\n");
+        const Answer all = ask(request(Call::Shortcuts));
+        CHECK_EQUAL(all.status, 200U);
+        CHECK(all.has(R"({"quick_access":[{"path":"inner","row":"flag","kind":"toggle","label":"Flag","value":true},)"
+                      R"({"path":"inner","row":"gone","gone":true}],"wheel":[],"hotkeys":[{"button":"up"},)"));
+        CHECK(all.has(
+            R"({"button":"l1","path":"garage/fast","row":"comet","kind":"action","label":"Comet"},{"button":"l2"},)"));
+        CHECK(all.has(R"("pins":[]})"));
+    }
+    test::start();
+    CHECK_EQUAL(ask(request(Call::Shortcuts)).text, "{}"); /* a menu without them */
+    CHECK_EQUAL(ask(inList(Call::Add, "wheel", "inner", "flag")).status, 400U);
+}
+
+TEST(changesWhatThePlayerAdded) {
+    using Call = ApiBox::Call;
+    const Shortcuts shortcuts;
+    for (const char *list : {"quick_access", "wheel", "pins"}) {
+        CHECK_EQUAL(ask(inList(Call::Add, list, "inner", "flag")).status, 200U);
+        ApiBox::Request first = inList(Call::Add, list, "garage/slow", "truck");
+        first.hasPlace = 1;
+        const std::string both = std::string("\"") + list + R"(":[{"path":"garage/slow","row":"truck",)";
+        CHECK(ask(first).has(both));
+        first.place = 50; /* the last one */
+        CHECK(ask(first).has(std::string("\"") + list + R"(":[{"path":"inner","row":"flag",)"));
+        CHECK_EQUAL(ask(inList(Call::Remove, list, "inner", "flag")).status, 200U);
+        CHECK_EQUAL(ask(inList(Call::Remove, list, "inner", "flag")).status, 404U);
+    }
+    CHECK_EQUAL(ask(inList(Call::Add, "hotkeys", "inner", "flag", "square")).status, 200U);
+    CHECK(
+        ask(inList(Call::Add, "hotkeys", "garage", "fast", "square")).has(R"("square","path":"garage","row":"fast")"));
+    CHECK_EQUAL(ask(inList(Call::Remove, "hotkeys", "", "", "square")).status, 200U);
+    CHECK_EQUAL(ask(inList(Call::Remove, "hotkeys", "", "", "square")).status, 404U);
+
+    CHECK_EQUAL(ask(inList(Call::Add, "hotkeys", "inner", "flag", "r3")).status, 400U);
+    CHECK_EQUAL(ask(inList(Call::Add, "friends", "inner", "flag")).status, 400U);
+    CHECK_EQUAL(ask(inList(Call::Add, "wheel", "inner", "gone")).status, 404U);
+    CHECK(ask(inList(Call::Add, "wheel", "inner", "speed")).has("not_addable"));
+    CHECK_EQUAL(ask(inList(Call::Add, "quick_access", "inner", "speed")).status, 200U);
+    CHECK(ask(inList(Call::Add, "quick_access", "nearby", "flag")).has("not_addable"));
+}
+
+TEST(theTvFollowsWhatAProgramAdds) {
+    using Call = ApiBox::Call;
+    const Shortcuts shortcuts;
+    test::openMenu();
+    CHECK(test::choose("Garage"));
+    CHECK(test::choose("Slow (2)"));
+    ask(inList(Call::Add, "pins", "garage/slow", "truck"));
+    test::frame();
+    CHECK(test::shows(">Pinned<"));
+    ask(inList(Call::Add, "wheel", "harbor/small", "canoe"));
+    test::car = 0;
+    test::press(buttons::cross);
+    CHECK_EQUAL(test::car, 21U); /* the cursor is where it was */
+}
+
+TEST(pressesARowOfQuickAccess) {
+    const Shortcuts shortcuts("quick_access=garage/fast/comet\n");
+    test::car = 0;
+    CHECK_EQUAL(ask(request(ApiBox::Call::Press, "quick_access", "comet")).status, 200U);
+    CHECK_EQUAL(test::car, 12U);
+}
+
+TEST(tellsWhichListChanged) {
+    const Shortcuts shortcuts;
+    box().listeners = 1;
+    test::frames(10);
+    events();
+    ask(inList(ApiBox::Call::Add, "wheel", "inner", "flag"));
+    test::frame();
+    CHECK_EQUAL(events(), "shortcuts {\"list\":\"wheel\"}\n");
+}

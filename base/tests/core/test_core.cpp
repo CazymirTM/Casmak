@@ -316,7 +316,7 @@ TEST(changedValuesShowAtOnce) {
     test::press(buttons::padRight);
     CHECK_EQUAL(config.theme.scale, 120);
     CHECK(test::shows(">120%<"));
-    CHECK(test::shows(">2/4<"));
+    CHECK(test::shows(">2/9<"));
 }
 
 TEST(theLayoutStaysOnTheScreen) {

@@ -289,8 +289,9 @@ struct Page {
      * it then finds them too, and calls `opened` again before one of them is used. */
     bool keepsRows = false;
 
-    /* For a page with the same rows each time, on which `opened` only looks up their values. They can go on the quick
-     * wheel, which calls `opened` first, and a search on a page above it finds them. */
+    /* For a page with the same rows each time, on which `opened` only looks up their values. A search on a page above
+     * it finds them. The player can only add rows to quick access and the like (see shortcuts.hpp) from pages with one
+     * of these two, or without `opened`. */
     bool hasFixedRows = false;
 
     /* Writes a short text beside its name in the list of categories. */

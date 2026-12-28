@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/search.hpp"
+#include "core/row_path.hpp"
 #include "ol/input.hpp"
 #include "ol/quick_wheel.hpp"
 
@@ -12,8 +12,9 @@ namespace ol {
 struct WheelConditions {
     bool canShow = false; /* the game is on, and draws the HUD */
     bool isMenuOpen = false;
-    uint32_t openCombo = 0; /* of the menu, which goes first */
-    uint32_t claimed = 0;   /* the buttons that a feature uses together with R3 */
+    uint32_t openCombo = 0;  /* of the menu, which goes first */
+    uint32_t hotkeyHold = 0; /* what a hotkey is held with. While it is, neither the wheel nor the menu opens. */
+    uint32_t claimed = 0;    /* the buttons that a feature uses together with R3 */
 };
 
 /* What came of one frame. */
@@ -35,13 +36,13 @@ uint32_t wheelCombo();
 uint32_t wheelButtonsToHide();
 bool wheelTakesRightStick();
 
-/* Puts the selected row on the wheel, or 0 for a menu without it. */
-uint32_t wheelRowButton();
+/* The rows on it, clockwise from the top. They may only be changed while it is not on the screen. */
+RowPaths &wheelPaths();
+bool isWheelShown();
 
-/* Puts a row on the wheel or takes it off, and tells the player so. */
-void changeWheel(const PageRow &row);
-
-/* What wheelRowButton does with a row, for the hint, or nullptr. */
-const char *wheelActionOf(const PageRow &row);
+/* Shows the wheel in place of the open menu, for the player to move its rows and take them off. It gets this row first,
+ * unless the path is empty or the row is on it already. */
+void arrangeWheel(const RowPath &path);
+bool isArrangingWheel();
 
 } // namespace ol

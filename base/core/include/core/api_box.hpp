@@ -9,13 +9,28 @@ namespace ol {
  * answers in its next frame. Each field is written by one side only.
  */
 struct ApiBox {
-    enum class Call : uint32_t { None, Menu, Open, Close, Button, Page, Set, Press, Teleport, Picture };
+    enum class Call : uint32_t {
+        None,
+        Menu,
+        Open,
+        Close,
+        Button,
+        Page,
+        Set,
+        Press,
+        Teleport,
+        Picture,
+        Shortcuts,
+        Add,
+        Remove,
+    };
     enum class Value : uint32_t { None, Switch, Number };
 
     struct Request {
         static constexpr int32_t pathSize = 256;
         static constexpr int32_t rowSize = 64;
         static constexpr int32_t buttonSize = 16;
+        static constexpr int32_t listSize = 16;
 
         uint32_t number; /* a request that is not complete yet, or was withdrawn, has another one than `asked` */
         Call call;
@@ -29,6 +44,9 @@ struct ApiBox {
         char path[pathSize];
         char row[rowSize];
         char button[buttonSize];
+        char list[listSize]; /* such as "wheel" */
+        uint32_t hasPlace;
+        int32_t place; /* in the list, from 0 */
     };
 
     /* An event without text is about the whole menu, which the loader then asks for. */

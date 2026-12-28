@@ -1,6 +1,8 @@
 #include "core/search.hpp"
 
 #include "core/keyboard.hpp"
+#include "core/row_id.hpp"
+#include "ol/feature.hpp"
 #include "ol/text.hpp"
 
 namespace ol {
@@ -95,17 +97,71 @@ bool hasAllWords(const char *text, const char *words) {
     return true;
 }
 
-/* A page that has to be opened first may need more than its rows to work. */
-bool canOpen(const Page &page) {
-    return page.keepsRows || page.hasFixedRows;
-}
+/* Finds the rows that lead from one page to another. It does not open any page on the way. */
+class WayFinder {
+  public:
+    explicit WayFinder(const Page &wanted) : wanted_(wanted) {}
+
+    /* Adds their names to the path. Returns false when there is no way. */
+    bool follow(const Page &from, RowPath &path) {
+        if (!visit(from, 0)) {
+            return false;
+        }
+        for (int32_t i = 0; i < depth_; i++) {
+            char id[rowIdCapacity];
+            TextWriter out(id);
+            writeRowId(out, *pages_[i], *rows_[i]);
+            path = path.with(id);
+        }
+        return depth_ == 0 || path;
+    }
+
+  private:
+    // NOLINTNEXTLINE(misc-no-recursion): never deeper than mostSteps
+    bool visit(const Page &page, int32_t depth) {
+        if (&page == &wanted_) {
+            depth_ = depth;
+            return true;
+        }
+        if (depth == FoundPage::mostSteps || isOnWay(page, depth)) {
+            return false;
+        }
+        pages_[depth] = &page;
+        for (const Item &item : page.items) {
+            const bool leadsOn = item.kind() == ItemKind::Submenu && item.isAvailable() &&
+                                 (&item.page() == &wanted_ || !item.page().opened || item.page().hasFixedRows);
+            if (leadsOn) {
+                rows_[depth] = &item;
+                if (visit(item.page(), depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /* Some pages lead back to others. */
+    [[nodiscard]] bool isOnWay(const Page &page, int32_t depth) const {
+        for (int32_t i = 0; i < depth; i++) {
+            if (pages_[i] == &page) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    const Page &wanted_;
+    const Page *pages_[FoundPage::mostSteps] = {};
+    const Item *rows_[FoundPage::mostSteps] = {};
+    int32_t depth_ = 0;
+};
 
 /* Goes through a page and the ones below it. Long lists come last, so that they leave room for the other rows. */
 class Finder {
   public:
     void visitAll(const Page &first) {
         OpenedPages opened;
-        if (first.opened && canOpen(first)) {
+        if (first.opened && isSteady(first)) {
             opened.add(first);
         }
         visit(first, opened);
@@ -150,7 +206,7 @@ class Finder {
     void visitBelow(const Page &page, OpenedPages opened) {
         if (!page.opened) {
             visit(page, opened);
-        } else if (!canOpen(page)) {
+        } else if (!isSteady(page)) {
             return;
         } else if (page.keepsRows && opened.isEmpty()) {
             if (listCount_ < mostLists) {
@@ -224,22 +280,40 @@ class Finder {
 
 } // namespace
 
-PageRow originOf(const Page &page, const Item &item) {
-    if (&page != &results) {
-        return {.page = &page, .item = &item};
-    }
+bool isSearchPage(const Page &page) {
+    return &page == &results;
+}
+
+PageRow openFound(const Item &item) {
     const Origin &origin = origins[&item - found];
+    origin.opened.openAll();
     if (!origin.page || !origin.page->items.contains(origin.row)) {
-        return {.page = &page, .item = &item};
+        return {.page = &results, .item = &item};
     }
     return {.page = origin.page, .item = &origin.page->items[origin.row]};
 }
 
-PageRow openOriginOf(const Page &page, const Item &item) {
-    if (&page == &results) {
-        origins[&item - found].opened.openAll();
+/* From one opened page to the next, and then to the row. */
+RowPath pathOfFound(const Item &item) {
+    const PageRow row = openFound(item);
+    if (row.page == &results) {
+        return {};
     }
-    return originOf(page, item);
+    const Page *from = &menuDefinition.firstPage;
+    RowPath path;
+    for (const Page *const page : origins[&item - found].opened.pages) {
+        if (page && !WayFinder(*page).follow(*from, path)) {
+            return {};
+        }
+        from = page ? page : from;
+    }
+    if (!WayFinder(*row.page).follow(*from, path)) {
+        return {};
+    }
+    char id[rowIdCapacity];
+    TextWriter out(id);
+    writeRowId(out, *row.page, *row.item);
+    return path.with(id);
 }
 
 const char *lastSearch() {

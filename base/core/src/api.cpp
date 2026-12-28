@@ -1,6 +1,7 @@
 #include "core/api.hpp"
 
 #include "core/api_pages.hpp"
+#include "core/api_shortcuts.hpp"
 #include "core/host.hpp"
 #include "core/keyboard.hpp"
 #include "core/notice.hpp"
@@ -10,6 +11,7 @@
 #include "core/search.hpp"
 #include "core/shared.hpp"
 #include "core/texture_abi.hpp"
+#include "core/wheel.hpp"
 #include "ol/feature.hpp"
 #include "ol/game.hpp"
 #include "ol/memory.hpp"
@@ -75,6 +77,12 @@ constexpr Refusal pictureGone = {404, "picture_gone", "The game does not have th
 constexpr Refusal menuClosed = {409, "not_now", "The menu is closed."};
 constexpr Refusal buttonUnused = {409, "not_now", "The menu does not use this button now."};
 constexpr Refusal typing = {409, "not_now", "The player is typing on the TV."};
+constexpr Refusal wheelShown = {409, "not_now", "The player is using the wheel."};
+constexpr Refusal listFull = {409, "full", "There is no room for more rows."};
+constexpr Refusal notAddable = {409, "not_addable",
+                                "This row does not fit there, or its page has other rows each time."};
+constexpr Refusal notListed = {404, "row_gone", "This row is not in the list."};
+constexpr Refusal unknownList = {400, "bad_request", "The menu does not have this list."};
 constexpr Refusal teleporting = {409, "not_now", "The player cannot be moved now."};
 constexpr Refusal unknownButton = {400, "bad_request", "There is no such button."};
 constexpr Refusal wrongValue = {400, "bad_request", "This row does not take this value."};
@@ -127,7 +135,7 @@ bool setValue(const Item &item, const Request &request) {
 }
 
 Refusal useRow(JsonWriter &json, const Navigation &navigation, const Request &request) {
-    const ApiPage found = openApiPage(navigation, request.path);
+    const FoundPage found = openApiPage(navigation, request.path);
     if (!found.page) {
         return pageGone;
     }
@@ -135,6 +143,7 @@ Refusal useRow(JsonWriter &json, const Navigation &navigation, const Request &re
     if (!item) {
         return rowGone;
     }
+    item = openOriginOf(*found.page, *item).item;
     if (!item->isAvailable()) {
         return notAvailable;
     }
@@ -158,7 +167,7 @@ Refusal useRow(JsonWriter &json, const Navigation &navigation, const Request &re
 }
 
 Refusal showPage(JsonWriter &json, const Navigation &navigation, const Request &request) {
-    const ApiPage found = openApiPage(navigation, request.path);
+    const FoundPage found = openApiPage(navigation, request.path);
     if (!found.page) {
         return pageGone;
     }
@@ -173,16 +182,53 @@ Refusal openMenu(Navigation &navigation, const Request &request) {
         }
         return {};
     }
-    ApiPage found;
+    FoundPage found;
     {
         const ShownRows shown(navigation);
-        found = openApiPage(navigation, request.path);
+        found = openPage(request.path);
     }
     if (!found.page) {
         return pageGone;
     }
     navigation.openAt({found.steps, found.stepCount});
     return navigation.top().page == found.page ? Refusal{} : pageGone;
+}
+
+Refusal refusalFor(ShortcutResult result) {
+    switch (result) {
+    case ShortcutResult::Done:
+        return {};
+    case ShortcutResult::UnknownList:
+        return unknownList;
+    case ShortcutResult::UnknownButton:
+        return unknownButton;
+    case ShortcutResult::RowGone:
+        return rowGone;
+    case ShortcutResult::NotAddable:
+        return notAddable;
+    case ShortcutResult::NotListed:
+        return notListed;
+    case ShortcutResult::Full:
+        return listFull;
+    case ShortcutResult::Busy:
+        return wheelShown;
+    }
+    return wrongValue;
+}
+
+/* Answers with all lists, as adding a row to one may move others. */
+Refusal changeShortcuts(JsonWriter &json, Navigation &navigation, const Request &request) {
+    {
+        const ShownRows shown(navigation);
+        const bool adds = request.call == ApiBox::Call::Add;
+        if (const Refusal refusal = refusalFor(adds ? addShortcut(request) : removeShortcut(request));
+            refusal.status != 0) {
+            return refusal;
+        }
+        json.object([&] { writeShortcuts(json); });
+    }
+    navigation.reload(); /* it may show one of the lists */
+    return {};
 }
 
 Refusal pressButton(const Navigation &navigation, const Request &request) {
@@ -193,7 +239,7 @@ Refusal pressButton(const Navigation &navigation, const Request &request) {
     if (!navigation.isOpen()) {
         return menuClosed;
     }
-    if ((navigation.usedButtons() & button) == 0) {
+    if (((navigation.usedButtons() | wheelButtonsToHide()) & button) == 0) {
         return buttonUnused;
     }
     pressedButtons |= button;
@@ -229,6 +275,14 @@ Refusal answer(JsonWriter &json, Navigation &navigation, const Request &request,
         const ShownRows shown(navigation);
         return useRow(json, navigation, request);
     }
+    case Call::Shortcuts: {
+        const ShownRows shown(navigation);
+        json.object([&] { writeShortcuts(json); });
+        return {};
+    }
+    case Call::Add:
+    case Call::Remove:
+        return changeShortcuts(json, navigation, request);
     case Call::Open:
         return openMenu(navigation, request);
     case Call::Close:
@@ -373,6 +427,8 @@ template <int32_t most> class SeenValues {
 SeenValues<8192> menuValues;  /* of the pages with the same rows each time */
 SeenValues<1024> shownValues; /* of the one on the screen, when it is not one of them */
 
+ShortcutWatch shortcuts;
+
 uint32_t listenersBefore;
 bool isListening;
 bool wasInGame;
@@ -408,7 +464,7 @@ class ValueScan {
                 return sendValue(path, page, item);
             });
         }
-        if (depth_ == ApiPage::mostSteps) {
+        if (depth_ == FoundPage::mostSteps) {
             return;
         }
         pages_[depth_] = &page;
@@ -442,8 +498,8 @@ class ValueScan {
         }
     }
 
-    const Page *pages_[ApiPage::mostSteps + 1] = {};
-    const Item *rows_[ApiPage::mostSteps] = {};
+    const Page *pages_[FoundPage::mostSteps + 1] = {};
+    const Item *rows_[FoundPage::mostSteps] = {};
     int32_t depth_ = 0;
 };
 
@@ -493,6 +549,7 @@ void sendEvents(const Navigation &navigation) {
     if (isFirst) { /* the loader tells new programs about the menu by itself */
         messagesSent = lastMessage.newCount;
         wasInGame = isInPlay();
+        shortcuts.restart();
     }
     if (isInPlay() != wasInGame) {
         wasInGame = isInPlay();
@@ -508,6 +565,9 @@ void sendEvents(const Navigation &navigation) {
     if (isInPlay()) {
         sendValues(navigation, isOtherPage, isFirst);
     }
+    shortcuts.compare([](const char *list) {
+        return sendEvent("shortcuts", [&](JsonWriter &json) { json.object([&] { json.field("list", list); }); });
+    });
     if (messagesSent != lastMessage.newCount) {
         sendMessage();
     }
