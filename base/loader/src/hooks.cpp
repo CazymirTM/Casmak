@@ -3,6 +3,7 @@
 #include <array>
 #include <vector>
 
+#include "ol_loader/frame_source.hpp"
 #include "ol_loader/log.hpp"
 #include "ol_loader/stub.hpp"
 #include "ol_loader/verify.hpp"
@@ -125,31 +126,23 @@ bool applyAll(const Process &process, const std::vector<Patch> &patches) {
     return true;
 }
 
-/* A call to lock_acquire inside a native that scripts use all the time. */
-struct CallSite {
-    uint64_t address;
-    CallCode code;
-
-    [[nodiscard]] Patch patchTo(uint64_t target) const {
-        return {.name = "frame",
-                .address = address,
-                .before = copyBytes(code),
-                .after = copyBytes(encodeCall(address, target))};
+/* Leads the game's frames to the tick of the core. */
+std::optional<std::vector<Patch>> patchFrames(const Game &game, const LoadedCore &core, TrampolineWriter &trampolines) {
+    std::vector<Patch> patches;
+    for (const FrameSource &source : findFrameSources(game)) {
+        const bool isCall = source.kind == FrameSource::Kind::Call;
+        if (isCall && !isReachable(source.address, core.trampolines)) {
+            log("hooks: the trampolines at ", Hex{core.trampolines}, " are too far away");
+            return std::nullopt;
+        }
+        const uint64_t trampoline = trampolines.add(isCall ? frameTrampoline(source.routine, core.tick)
+                                                           : renderTrampoline(source.routine, core.tick));
+        patches.push_back({.name = "frame",
+                           .address = source.address,
+                           .before = source.leadingTo(source.routine),
+                           .after = source.leadingTo(trampoline)});
     }
-};
-
-std::optional<CallSite> readCall(const Game &game, AddressId place, uint64_t trampolines) {
-    const uint64_t address = game.address(place);
-    const auto code = game.process.read<CallCode>(address);
-    if (!code || !isCall(*code, address, game.address(addresses::lockAcquire))) {
-        log("hooks: ", Hex{address}, " is not the expected call");
-        return std::nullopt;
-    }
-    if (!isReachable(address, trampolines)) {
-        log("hooks: the trampolines at ", Hex{trampolines}, " are too far away");
-        return std::nullopt;
-    }
-    return CallSite{.address = address, .code = *code};
+    return patches.empty() ? std::nullopt : std::optional(patches);
 }
 
 /* Adds the two trampolines for the controller. */
@@ -169,34 +162,29 @@ PadHook addPadHook(const Game &game, const Slot &pad, const LoadedCore &core, Tr
 } // namespace
 
 std::optional<PadHook> installHooks(const Game &game, const LoadedCore &core) {
-    const uint64_t lockAcquire = game.address(addresses::lockAcquire);
-    const std::optional<CallSite> frame = readCall(game, addresses::frameHook, core.trampolines);
-    const std::optional<CallSite> secondFrame = readCall(game, addresses::secondFrameHook, core.trampolines);
-    if (!frame || !secondFrame) {
-        return std::nullopt;
-    }
-
     const std::optional<Slots> slots = readSlots(game);
     if (!slots) {
         return std::nullopt;
     }
 
     TrampolineWriter trampolines(core.trampolines);
-    const uint64_t frameTarget = trampolines.add(frameTrampoline(lockAcquire, core.tick));
+    std::optional<std::vector<Patch>> patches = patchFrames(game, core, trampolines);
+    if (!patches) {
+        return std::nullopt;
+    }
     const PadHook padHook = addPadHook(game, slots->pad, core, trampolines);
-    const std::vector<Patch> patches = {
-        frame->patchTo(frameTarget),
-        secondFrame->patchTo(frameTarget),
+    const std::array<Patch, 4> others = {
         slots->pad.patchTo(padHook.trampoline),
         slots->render.patchTo(trampolines.add(renderTrampoline(slots->render.routine, core.render))),
         slots->image.patchTo(trampolines.add(imageTrampoline(slots->image.routine, core.image))),
         slots->sound.patchTo(trampolines.add(soundTrampoline(slots->sound.routine, core.sound))),
     };
+    patches->insert(patches->end(), others.begin(), others.end());
     if (!trampolines.write(game.process)) {
         log("hooks: could not write the trampolines");
         return std::nullopt;
     }
-    if (!applyAll(game.process, patches)) {
+    if (!applyAll(game.process, *patches)) {
         return std::nullopt;
     }
     log("hooks: frame, controller, render, image and sound in place");
@@ -213,10 +201,11 @@ std::optional<PadHook> installDataHooks(const Game &game, const LoadedCore &core
         Slot slot;
         uint64_t trampoline;
     };
-    const std::optional<Slot> script = readSlot(game, "script", addresses::scriptSlot);
-    if (!script || !isExpected(game, *script, addresses::scriptRoutine)) {
+    const std::optional<FrameSource> scripts = findScriptSource(game);
+    if (!scripts) {
         return std::nullopt;
     }
+    const Slot script = {.name = "script", .address = scripts->address, .routine = scripts->routine};
     TrampolineWriter trampolines(core.trampolines);
     const PadHook padHook = addPadHook(game, slots->pad, core, trampolines);
     /* The scripts come last, as the menu does nothing without them. Like the others, the tick comes after the routine
@@ -226,7 +215,7 @@ std::optional<PadHook> installDataHooks(const Game &game, const LoadedCore &core
         {slots->image, trampolines.add(imageTrampoline(slots->image.routine, core.image))},
         {slots->sound, trampolines.add(soundTrampoline(slots->sound.routine, core.sound))},
         {slots->pad, padHook.trampoline},
-        {*script, trampolines.add(renderTrampoline(script->routine, core.tick))},
+        {script, trampolines.add(renderTrampoline(script.routine, core.tick))},
     }};
     if (!trampolines.write(process) || !process.makeRunnable(core.trampolines, core.codeSize)) {
         log("hooks: could not make the core run");

@@ -40,7 +40,7 @@ speaks up when it stops, with the reason. In story mode the menu itself shows wh
 
 | Hook | Place | Calls |
 |---|---|---|
-| Frame | the lock call inside the `playerHandle` native | `ol_core_tick` |
+| Frame | the lock call inside the `playerHandle` and `entityPosition` natives | `ol_core_tick` |
 | Controller | import slot of `scePadReadState` | `ol_core_pad`, then hides from the game what the menu uses, and writes the right stick |
 | Render | `Acquire` in the render context's vtable | `ol_core_render` |
 | Image | `LoadProtocolImage` in the ImageCreator's vtable | `ol_core_image` |
@@ -49,6 +49,10 @@ speaks up when it stops, with the reason. In story mode the menu itself shows wh
 The last four call what was in the slot before, so another tool's hook keeps working. The core starts
 by itself on the first hooked call after the loader has written the address of the table to
 `ol_boot_host`. Several calls can come per frame, so the tick compares the game's frame number.
+
+A backport of the game or another tool can have changed one of the two lock calls. `frame_source.cpp` then leaves both
+alone and uses `script_slot`, the routine in the game's data that runs a script. The stub that opens the shared memory
+goes the same way.
 
 A menu can add hooks of its own while the game runs, with [`CodeHook`](api/code-hooks.md). The core leaves the request in
 the shared block, as only the loader can change the game's code. The loader compares the code, writes a trampoline, and
@@ -140,6 +144,8 @@ the menu is sent, and the one before stays as `loader.prev.log`.
 | `another tool reads the controller` | it was there first, and both work |
 | `natives 3/4` | an address is wrong for this version; the next lines say which |
 | `the code at … is not the expected one` | a hook of the menu does not fit this version, or another tool changed the same place; only that option does not work |
+| `the call at … was changed` | a backport or another tool was there first; the menu uses the scripts instead and works as usual |
+| `the script slot … holds …` | that was changed too, so nothing gives the menu its frames |
 | `no shared memory` | the console did not give the loader memory; the number is the error |
 | `the game did not open the shared memory` | the game was not allowed to open or map it, or its frame hook did not run |
 | `the code is hidden, its size MISMATCH` | the game has another version than its files say |
