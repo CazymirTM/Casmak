@@ -45,7 +45,7 @@ LANGUAGE    := -std=c++20 -fconstexpr-steps=8000000
 WARNINGS    := -Wall -Wextra -Wno-missing-field-initializers -Werror
 
 .PHONY: payload debug release image test test-base test-menu test-docs check format format-check tidy lint deploy natives \
-        native-shapes clean help
+        native-shapes pointers clean help
 
 help:
 	@echo 'make                build the payload with debug information, $(PAYLOAD) (needs PS5_PAYLOAD_SDK)'
@@ -57,10 +57,12 @@ help:
 	@echo 'make format         format the C++ and Python sources'
 	@echo 'make natives        find the known natives in a game version: EBOOT=<eboot.bin>'
 	@echo 'make native-shapes  list the arguments of every native: EBOOT=<eboot.bin>'
+	@echo 'make pointers       write down how to recognize a game version: EBOOT=<eboot.bin> GAME=<01.003.001>'
 
 # --- Generated headers ---------------------------------------------------------------------------
 
-$(IDS_HDR): $(wildcard base/offsets/*.json menu/offsets/*.json) base/offsets menu/offsets \
+$(IDS_HDR): $(wildcard base/offsets/*.json base/offsets/pointers/*.json menu/offsets/*.json) \
+            base/offsets base/offsets/pointers menu/offsets \
             base/tools/gen_offsets.py
 	$(call say,GEN   offsets)
 	$(Q)$(PY) base/tools/gen_offsets.py --base base/offsets --menu menu/offsets --out $(GENERATED)
@@ -235,6 +237,10 @@ natives:
 native-shapes: $(VENV)/.installed
 	@test -f "$(EBOOT)" || { echo 'set EBOOT=<eboot.bin>'; exit 1; }
 	$(VENV)/bin/python base/tools/native_shapes.py "$(EBOOT)" $(BUILD)/native_shapes.json
+
+pointers:
+	@test -f "$(EBOOT)" -a -n "$(GAME)" || { echo 'set EBOOT=<eboot.bin> GAME=<01.003.001>'; exit 1; }
+	$(PY) base/tools/pointers.py "$(EBOOT)" --out base/offsets/pointers/$(GAME).json
 
 clean:
 	rm -rf $(BUILD)

@@ -22,18 +22,18 @@ struct Game {
 enum class GameState : uint8_t {
     Ready,
     Missing,
-    NotReady, /* still loading, of a version without offsets, or changed by another tool */
+    NotReady,    /* still loading, or changed by another tool */
+    Unsupported, /* no offsets for this version */
 };
 
 struct GameCheck {
     GameState state = GameState::Missing;
     Game game;
-    std::string version; /* empty when it could not be read */
+    std::string version; /* what the console says, which a patch can change */
     std::string detail;  /* what was found, for the log */
 };
 
-/* Finds the game, picks the offsets for its title and version, and checks that they fit the running
- * code. When the version is not a known one, picks those that fit the code. Only reads. */
+/* Finds the game, recognizes its version by the pointers in its data, and checks that the offsets fit. Only reads. */
 GameCheck checkGame();
 
 /* Whether a slot in the game's data holds the game's own routine, or one that another tool put there and that a hook
