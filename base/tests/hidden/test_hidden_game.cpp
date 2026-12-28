@@ -90,7 +90,7 @@ TEST(takesAnUnlistedVersionWithKnownCode) {
         fakeProcess.version = "01.003.009";
         const GameCheck check = checkGame();
         CHECK(check.state == GameState::Ready);
-        CHECK(check.game.build == &build);
+        CHECK(check.game.build && std::ranges::equal(check.game.build->value, build.value));
         CHECK(check.detail.find("calls itself 01.003.009") != std::string::npos);
     }
 }
