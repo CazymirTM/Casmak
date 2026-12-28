@@ -10,6 +10,7 @@ James St-Pierre and its contributors. They made the features of the menu. Casmak
 - its own name, banner and blue and white theme
 - a repair for when a frame generation tool takes the menu off the controller
 - loading on a game version that is not listed, when its code is the same as that of a listed one
+- a smooth super run, and repairs of effects such as Ghost Rider that did not end
 - more in `loader.log`, to tell why a menu does not open
 
 **[Download the latest release](https://github.com/CazymirTM/Casmak/releases/latest)**
