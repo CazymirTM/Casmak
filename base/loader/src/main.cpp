@@ -174,7 +174,24 @@ bool isOnlyLoader() {
     return file < 0 || flock(file, LOCK_EX | LOCK_NB) == 0;
 }
 
-/* It may still be starting when the loader is sent. */
+/* Until story mode is up, also when the game closes on the way there and starts again. */
+std::optional<Game> waitForStory() {
+    while (std::optional<Game> game = waitForGame()) {
+        switch (waitForStoryMode(*game)) {
+        case StoryWait::Ready:
+            return game;
+        case StoryWait::GameClosed:
+            break;
+        case StoryWait::TimedOut:
+            notify("Story mode did not start. Send the menu again.");
+            return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+
+/* It may still be starting when the loader is sent. Only call this in story mode: a game that is still starting does
+ * not expect calls from outside. */
 bool waitForRemoteCalls(const Process &process) {
     constexpr int mostSeconds = 20;
     for (int i = 0; i < mostSeconds; i++) {
@@ -220,7 +237,7 @@ int main() {
         return 0;
     }
 
-    std::optional<Game> game = waitForGame();
+    std::optional<Game> game = waitForStory();
     if (!game) {
         return 0;
     }
@@ -228,11 +245,6 @@ int main() {
         log("wait: no answer from kstuff; nothing was written");
         notify("This copy of the game needs kstuff. Load it, then send the menu again.");
         return 1;
-    }
-    if (!waitForStoryMode(*game)) {
-        log("wait: never reached story mode; nothing was written");
-        notify("Story mode did not start. Send the menu again.");
-        return 0;
     }
 
     const std::optional<Injected> injected = inject(*game);

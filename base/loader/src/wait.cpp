@@ -65,7 +65,7 @@ const char *findMissing(const Game &game, bool isRunning) {
 
 std::optional<Game> waitForGame() {
     constexpr milliseconds poll = 500ms;
-    constexpr std::chrono::minutes startLimit = 2min;
+    constexpr std::chrono::minutes startLimit = 5min;
     constexpr milliseconds loadLimit = 1min;
     milliseconds missing = 0ms;
     milliseconds loading = 0ms;
@@ -80,8 +80,8 @@ std::optional<Game> waitForGame() {
         case GameState::Missing:
             if (loading > 0ms) {
                 log("probe: the game closed while starting; nothing was written");
-                notify("The game closed. Send the menu again.");
-                return std::nullopt;
+                loading = 0ms;
+                missing = 0ms;
             }
             if (missing == 0ms) {
                 log("wait: ", check.detail, "; waiting up to ", startLimit.count(), " minutes for it to start");
@@ -117,7 +117,7 @@ std::optional<Game> waitForGame() {
     }
 }
 
-bool waitForStoryMode(const Game &game) {
+StoryWait waitForStoryMode(const Game &game) {
     constexpr milliseconds poll = 100ms;
     constexpr milliseconds settle = 1s; /* how long everything must be there */
     constexpr milliseconds limit = 15min;
@@ -127,7 +127,8 @@ bool waitForStoryMode(const Game &game) {
     for (milliseconds elapsed = 0ms; elapsed < limit; elapsed += poll) {
         std::this_thread::sleep_for(poll);
         if (game.process.isGone()) {
-            return false;
+            log("wait: the game closed before story mode; nothing was written");
+            return StoryWait::GameClosed;
         }
         const char *missing = findMissing(game, frames.isRunning(poll));
         if (missing && missing != lastMissing) {
@@ -137,11 +138,11 @@ bool waitForStoryMode(const Game &game) {
         ready = missing ? 0ms : ready + poll;
         if (ready >= settle) {
             log("wait: in story mode after ", elapsed.count(), " ms");
-            return true;
+            return StoryWait::Ready;
         }
     }
-    log("wait: timed out waiting for story mode");
-    return false;
+    log("wait: never reached story mode; nothing was written");
+    return StoryWait::TimedOut;
 }
 
 } // namespace ol::loader

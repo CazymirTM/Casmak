@@ -21,7 +21,7 @@ debugger with ptrace, because that breaks the game's pause menu.
 
 | Step | File | |
 |---|---|---|
-| Wait for the game | `wait.cpp` | Up to two minutes for it to start, then a minute for its modules to load. A lock file stops a second loader. |
+| Wait for the game | `wait.cpp` | Up to five minutes for it to start, then a minute for its modules to load. If it closes before story mode, this starts again. A lock file stops a second loader. |
 | Pick the offsets | `game.cpp`, `builds.cpp` | By title id and the version in the game's `param.json`. If that cannot be read, by which file fits the code. |
 | Check them | `game.cpp`, `verify.cpp` | Every native has its uid at its address, and the controller import looks as expected. Only reads. |
 | Wait for story mode | `wait.cpp`, `story.cpp` | The player exists, the HUD is loaded and frames advance. Loading earlier can leave a black screen. |
@@ -33,7 +33,7 @@ debugger with ptrace, because that breaks the game's pause menu.
 ## Notifications
 
 The loader has no window, so it uses notifications of the console, from `notify` in `log.cpp`. The first one shows that it is
-running: *Waiting 2 minutes for the game to start*, or *Game found* when the game is there. After that it only
+running: *Waiting 5 minutes for the game to start*, or *Game found* when the game is there. After that it only
 speaks up when it stops, with the reason. In story mode the menu itself shows which buttons open it.
 
 ## The five hooks
