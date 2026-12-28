@@ -15,6 +15,7 @@
 #include "ol_loader/files.hpp"
 #include "ol_loader/inject.hpp"
 #include "ol_loader/log.hpp"
+#include "ol_loader/menu_api.hpp"
 #include "ol_loader/music_player.hpp"
 #include "ol_loader/pad_guard.hpp"
 #include "ol_loader/remote.hpp"
@@ -258,6 +259,12 @@ int main() {
     const CodeHooks codeHooks(game->process, core.shared + offsetof(SharedBlock, codeHooks), core.codeHooks);
     MusicPlayer music(game->process, core.shared + offsetof(SharedBlock, music), files::music);
     PadGuard padGuard(game->process, injected->pad);
+    MenuApi api;
+    if (const uint16_t port = api.server().port(); port != 0) {
+        log("api: open on port ", port);
+    } else {
+        log("api: the port could not be opened");
+    }
     constexpr uint32_t stepsBetweenPolls = 5;
     constexpr uint32_t stepsBetweenPadChecks = 50;
     for (uint32_t step = 0; !game->process.isGone(); step++) {
@@ -269,6 +276,7 @@ int main() {
         if (step % stepsBetweenPadChecks == 0) {
             padGuard.poll();
         }
+        api.poll();
         if (isPollDue || music.isPlaying()) {
             music.poll();
         }
